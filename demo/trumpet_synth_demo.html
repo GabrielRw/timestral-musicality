@@ -222,6 +222,7 @@
         <div class="seg" role="group" aria-label="Score">
           <button id="btn-bach" type="button" class="selected">Bach Prelude in C (Piano)</button>
           <button id="btn-satie" type="button">Satie Gymnopedie No. 1 (Piano)</button>
+          <button id="btn-traumerei" type="button">Schumann Traumerei (Piano)</button>
           <button id="btn-piano-fix" type="button">Polyphonic Piano</button>
           <button id="btn-charlier2" type="button">Charlier Study 2 (Trumpet)</button>
           <button id="btn-trumpet" type="button">Expressive Trumpet</button>
@@ -333,6 +334,7 @@
     const elStats = document.getElementById("stats-readout");
     const btnBach = document.getElementById("btn-bach");
     const btnSatie = document.getElementById("btn-satie");
+    const btnTraumerei = document.getElementById("btn-traumerei");
     const btnPianoFix = document.getElementById("btn-piano-fix");
     const btnTrumpet = document.getElementById("btn-trumpet");
     const btnCharlier = document.getElementById("btn-charlier2");
@@ -882,6 +884,7 @@
     function updateButtons() {
       btnBach.classList.toggle("selected", state.scoreKey === "bach_bwv846");
       btnSatie.classList.toggle("selected", state.scoreKey === "satie_gym1");
+      btnTraumerei.classList.toggle("selected", state.scoreKey === "traumerei");
       btnPianoFix.classList.toggle("selected", state.scoreKey === "piano_fixture");
       btnTrumpet.classList.toggle("selected", state.scoreKey === "trumpet");
       btnCharlier.classList.toggle("selected", state.scoreKey === "charlier2");
@@ -1162,6 +1165,7 @@
 
     btnBach.addEventListener("click", () => setScore("bach_bwv846"));
     btnSatie.addEventListener("click", () => setScore("satie_gym1"));
+    btnTraumerei.addEventListener("click", () => setScore("traumerei"));
     btnPianoFix.addEventListener("click", () => setScore("piano_fixture"));
     btnTrumpet.addEventListener("click", () => setScore("trumpet"));
     btnCharlier.addEventListener("click", () => setScore("charlier2"));

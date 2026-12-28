@@ -35,6 +35,15 @@ Auditioning the rendered Yamaha C5 Salamander previews led to an important hones
 
 The experimental `finetuned_expressive` preset remains available only as a diagnostic MIDI export in `demo/midi/` for future smoothing ablations.
 
+## Schumann Traumerei (Op. 15 No. 7) Findings
+
+Testing `checkpoints/piano-romantic` on the full DCMLab Romantic Piano Corpus MusicXML score of Schumann's *Kinderszenen* Op. 15 No. 7 (`examples/schumann_traumerei.musicxml`, 4/4 meter, 64 BPM, 468 realized notes including the repeated A section) surfaced a real engraving edge case and validated the top voice tracking upgrade on rich Romantic polyphony:
+
+1. **Grand staff dynamic inheritance fix (`sheet2midi` commit `7a5101b`)**: In the raw MusicXML, bar 1's `p` dynamic sits on `staff=1` while several `cresc` hairpins sit on `staff=2`. Previously, `performance.py` gave `staff=2` its own `DynamicCurvePlanner` whenever it had either dynamics or hairpins, causing left hand notes to fall back to default `mf` (velocity 80) beneath a `p` melody (velocity 48). Restricting per staff planners to explicit `DynamicMark` entries lets both staves inherit the shared `p` marking cleanly.
+2. **Restoring `a tempo` after ritardandi**: Added `a tempo` marks at measures 9 and 17 plus identical harmonic syncopated `CC64` pedaling (`102` events) across every variant so bars 9 to 22 return to `64` BPM after bar 8's `rit.`.
+3. **Controlled comparison (`Without Timestral` vs `Fine Tuned Romantic`)**: On the full piece, `Fine Tuned Romantic` doubled unique velocities (`17` to `34`, range `50` to `85` vs `48` to `77`), increased velocity spread (`7.69` to `8.28`), nearly doubled melody vs accompaniment separation (`+1.8` to `+3.3`), and added smooth agogic timing up to `19.0ms` (`140.56s` vs `140.28s` baseline) with identical note counts (`468`) and identical `CC64` pedaling (`102` events).
+4. **Audio audit**: Listening to `demo/audio/traumerei_without_timestral.mp3` and `demo/audio/traumerei_finetuned_romantic.mp3` confirmed clean `p` opening balance, warm singing `F5` and `A5` phrase peaks above the baseline ceiling, smooth bar 8 `rit.`, and zero jitter or muddiness. Note that the experimental `finetuned_human` and `finetuned_expressive` exports produced `482` notes instead of `468`, likely from micro roll interactions with ornaments/ties, and are excluded from the showcase.
+
 ## High Value Next Experiments
 
 1. **Expand the trumpet corpus beyond one recording**: Align multiple public domain or user supplied recordings of distinct etudes (Charlier, Arban, Brandt, orchestral excerpts) so validation runs across completely unseen pieces and players rather than bars 1 through 16 of the same piece.

@@ -13,13 +13,14 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue?style=flat-square"></a>
   <img alt="Model: Timestral 5M" src="https://img.shields.io/badge/Model-Timestral_5M-f59e0b?style=flat-square">
   <img alt="Checkpoints: Piano + Trumpet" src="https://img.shields.io/badge/Checkpoints-Piano_%2B_Trumpet-7c3aed?style=flat-square">
-  <img alt="Demos: Satie + Bach + Charlier" src="https://img.shields.io/badge/Demos-Satie_%2B_Bach_%2B_Charlier-16a34a?style=flat-square">
+  <img alt="Demos: Satie + Schumann + Bach + Charlier" src="https://img.shields.io/badge/Demos-Satie_%2B_Schumann_%2B_Bach_%2B_Charlier-16a34a?style=flat-square">
   <img alt="Studio: Interactive A/B" src="https://img.shields.io/badge/Studio-Interactive_A%2FB-0f172a?style=flat-square">
 </p>
 
 <p align="center">
   <a href="#-highlights">Highlights</a> ·
-  <a href="#-satie-gymnopédie-no-1-showcase">Satie Demo</a> ·
+  <a href="#-satie-gymnopédie-no-1-showcase">Satie</a> ·
+  <a href="#-schumann-träumerei-op-15-no-7">Träumerei</a> ·
   <a href="#-get-started">Get started</a> ·
   <a href="#-how-it-works">How it works</a> ·
   <a href="#-checkpoints--benchmarks">Checkpoints</a> ·
@@ -36,7 +37,8 @@
 
 ### 📰 What's new
 
-* **Polyphonic top voice tracking** · `extract_rich_covariates()` now follows the highest sounding voice at simultaneous onsets, eliminating left hand chord sawtooth jumps and producing a markedly more musical `Fine Tuned Romantic` contour on Satie Gymnopédie No. 1.
+* **Schumann Träumerei showcase (Op. 15 No. 7)** · Added the DCMLab Romantic Piano Corpus MusicXML score (`examples/schumann_traumerei.musicxml`), fixed a grand staff dynamic inheritance bug where left hand hairpins hid shared `p` markings, wired Träumerei into the interactive A/B Studio, and rendered a controlled 2 variant Salamander comparison video and MP3 previews.
+* **Polyphonic top voice tracking** · `extract_rich_covariates()` now follows the highest sounding voice at simultaneous onsets, eliminating left hand chord sawtooth jumps and producing a markedly more musical `Fine Tuned Romantic` contour on Satie Gymnopédie No. 1 and Schumann Träumerei.
 * **Complete Satie assets & interactive A/B Studio** · Added the two staff Satie and Bach example scores under `examples/`, the updated `demo/trumpet_synth_demo.html` studio (with WebAudio piano fallback when local Salamander samples are absent), and the fixed `scripts/demo_server.py`.
 * **Two fine tuned checkpoints included** · Committed `checkpoints/piano-romantic` (20 MB, 26.4% validation loss reduction on classical and romantic piano windows) and `checkpoints/trumpet-aubier` (20 MB, selectively frozen adaptation on Charlier Study No. 2).
 
@@ -74,6 +76,28 @@ Watch, listen, and inspect the Satie assets:
 * **Comparison video**: [demo/video/satie_gymnopedie1_comparison.mp4](demo/video/satie_gymnopedie1_comparison.mp4) (2 variant side by side, bars 3 to 9)
 * **Audio previews**: [demo/audio/satie_without_timestral.mp3](demo/audio/satie_without_timestral.mp3) · [demo/audio/satie_finetuned_romantic.mp3](demo/audio/satie_finetuned_romantic.mp3)
 * **Score & MIDIs**: [examples/satie_gymnopedie_1.json](examples/satie_gymnopedie_1.json) · `demo/midi/satie_gym1_*.mid`
+
+## 🌙 Schumann Träumerei (Op. 15 No. 7)
+
+Full piece comparison (Kinderszenen Op. 15 No. 7, 4/4 meter, 64 BPM, 468 notes, rendered with Yamaha C5 Salamander Grand Piano and identical syncopated `CC64` pedaling across both variants):
+
+| Metric (full piece) | Without Timestral | Fine Tuned Romantic |
+| --- | --- | --- |
+| Velocity range (unique) | 48 to 77 (17) | 50 to 85 (34) |
+| Velocity spread (std) | `7.69` | `8.28` |
+| Melody vs accompaniment | `+1.8` | `+3.3` |
+| Onset timing shift (max abs) | `0.0ms` | `19.0ms` |
+| Total duration | `140.28s` | `140.56s` |
+| CC64 sustain pedal | 102 events (identical) | 102 events (identical) |
+| CC11 expression events | 596 | 636 |
+
+Testing Träumerei also uncovered and fixed a grand staff dynamic inheritance bug in `sheet2midi` (`performance.py`): previously, hairpins attached to `staff=2` caused the left hand to ignore the shared `p` marking on `staff=1` and play at default `mf`. After the fix, bar 1 opens tenderly in `p`, and `Fine Tuned Romantic` doubles unique velocity levels (`17` to `34`) and nearly doubles melody vs accompaniment separation (`+1.8` to `+3.3`) while shaping the `F5` and `A5` phrase peaks above the baseline ceiling with smooth micro timing.
+
+Watch, listen, and inspect the Träumerei assets:
+
+* **Comparison video**: [demo/video/schumann_traumerei_comparison.mp4](demo/video/schumann_traumerei_comparison.mp4) (opening A section, pickup and bars 1 to 8)
+* **Audio previews**: [demo/audio/traumerei_without_timestral.mp3](demo/audio/traumerei_without_timestral.mp3) · [demo/audio/traumerei_finetuned_romantic.mp3](demo/audio/traumerei_finetuned_romantic.mp3)
+* **Score & MIDIs**: [examples/schumann_traumerei.musicxml](examples/schumann_traumerei.musicxml) (source: [DCMLab Romantic Piano Corpus](https://github.com/DCMLab/romantic_piano_corpus) via [piano_corpora_dcml](https://github.com/fosfrancesco/piano_corpora_dcml)) · `demo/midi/traumerei_*.mid`
 
 ## 🚀 Get started
 
@@ -114,6 +138,7 @@ export REFERENCE_TRUMPET_AUDIO=/path/to/reference.mp3
 
 python3 scripts/export_trumpet_demo.py
 python3 scripts/render_satie_comparison_video.py
+python3 scripts/render_traumerei_comparison_video.py
 ```
 </details>
 
@@ -133,7 +158,7 @@ flowchart LR
 | `src/timestral_musicality/` | Core inference (`timestral_curves.py`), dataset alignment (`dataset.py`), piano fine tuning (`finetune_piano.py`), and trumpet adaptation (`finetune_trumpet.py`) |
 | `checkpoints/piano-romantic/` | Fine tuned `Timestral-5M` checkpoint trained on classical and romantic piano windows (`model.safetensors`, config, training report) |
 | `checkpoints/trumpet-aubier/` | Selectively frozen trumpet checkpoint adapted from `piano-romantic` on Charlier Study No. 2 (`model.safetensors`, config, training report) |
-| `examples/` | Score fixtures for Satie Gymnopédie No. 1, Bach BWV 846, polyphonic piano, and expressive trumpet |
+| `examples/` | Score fixtures for Satie Gymnopédie No. 1, Schumann Träumerei (Op. 15 No. 7), Bach BWV 846, polyphonic piano, and expressive trumpet |
 | `data/trumpet_charlier2/` | Derived JSONL feature windows and normalization stats (`train.jsonl`, `val.jsonl`, `stats.json`), no raw copyrighted audio |
 | `results/` | Evaluation JSONs (`trumpet_timestral_eval.json`, `demo_data.json`, `trumpet_demo_data.json`) |
 | `scripts/` | Benchmarking, demo export (`export_trumpet_demo.py`), video rendering (`render_satie_comparison_video.py`, `render_piano_comparison_video.py`), and local server (`demo_server.py`) |

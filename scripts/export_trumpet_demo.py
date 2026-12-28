@@ -1,12 +1,34 @@
 import json
 import pathlib
 
+from fractions import Fraction
 from sheet2midi.ingest.musicxml import load_musicxml
 from sheet2midi.ingest.trompetbox import import_charlier_js
 from sheet2midi.midi.smf import parse_midi, verify_midi, write_midi
 from sheet2midi.realize.performance import realize_score
 from sheet2midi.realize.timestral_curves import load_timestral_forecaster
-from sheet2midi.schema import ScoreIR
+from sheet2midi.schema import PedalEvent, ScoreIR, TempoMark
+
+
+def _prepare_traumerei(score: ScoreIR) -> ScoreIR:
+    """Restore a tempo marks after ritardandi and add uniform harmonic sustain pedaling."""
+    cloned = ScoreIR.from_dict(score.to_dict())
+    existing_marks = {(tm.measure, (tm.text or "").lower()) for tm in cloned.tempo_marks}
+    for m_num in (9, 17):
+        if (m_num, "a tempo") not in existing_marks:
+            cloned.tempo_marks.append(TempoMark(measure=m_num, onset=Fraction(0), text="a tempo"))
+    cloned.tempo_marks.sort(key=lambda tm: (tm.measure, tm.onset))
+
+    part = cloned.parts[0]
+    if not part.pedals:
+        part.pedals.append(PedalEvent(measure=1, onset=Fraction(0), kind="down"))
+        # Change pedal cleanly on barlines and half bars so chords stay clear and resonant
+        for m_num in range(2, 25):
+            part.pedals.append(PedalEvent(measure=m_num, onset=Fraction(0), kind="change"))
+            if m_num not in (2, 6, 8, 10, 14, 18, 22, 24):
+                part.pedals.append(PedalEvent(measure=m_num, onset=Fraction(2), kind="change"))
+        part.pedals.append(PedalEvent(measure=24, onset=Fraction(15, 4), kind="up"))
+    return cloned
 
 
 def tick_to_seconds(tick: int, ppq: int, tempo_events: list[tuple[int, float]]) -> float:
@@ -134,15 +156,16 @@ def main() -> None:
         return repo / "examples" / name
 
     specs = [
-        ("bach_bwv846", "Bach Prelude in C (BWV 846, 19 bars)", "piano", ScoreIR.load_json(_example("bach_prelude_c_bwv846.json"))),
-        ("satie_gym1", "Satie Gymnopedie No. 1 (16 bars)", "piano", ScoreIR.load_json(_example("satie_gymnopedie_1.json"))),
-        ("piano_fixture", "Polyphonic Piano Study", "piano", load_musicxml(_example("piano_polyphonic.musicxml"))),
-        ("charlier2", "Charlier Study 2 (opening 16 bars)", "trumpet", charlier_open),
-        ("trumpet", "Expressive Trumpet Study", "trumpet", ScoreIR.load_json(_example("solo_trumpet_expressive.json"))),
+        ("bach_bwv846", "Bach Prelude in C (BWV 846, 19 bars)", "piano", ScoreIR.load_json(_example("bach_prelude_c_bwv846.json")), None),
+        ("satie_gym1", "Satie Gymnopedie No. 1 (16 bars)", "piano", ScoreIR.load_json(_example("satie_gymnopedie_1.json")), None),
+        ("traumerei", "Schumann Traumerei (Op. 15 No. 7)", "piano", _prepare_traumerei(load_musicxml(_example("schumann_traumerei.musicxml"))), 64.0),
+        ("piano_fixture", "Polyphonic Piano Study", "piano", load_musicxml(_example("piano_polyphonic.musicxml")), None),
+        ("charlier2", "Charlier Study 2 (opening 16 bars)", "trumpet", charlier_open, None),
+        ("trumpet", "Expressive Trumpet Study", "trumpet", ScoreIR.load_json(_example("solo_trumpet_expressive.json")), None),
     ]
     payload: dict = {}
 
-    for key, title, inst, score in specs:
+    for key, title, inst, score, default_bpm in specs:
         human_kw = (
             {
                 "curve_strength": 0.75,
@@ -204,10 +227,11 @@ def main() -> None:
         base_onsets: list[float] | None = None
         for v_name, c_model, forecaster, q, style_id, extra_kw in variants:
             if c_model is None:
-                perf = realize_score(score, ppq=960)
+                perf = realize_score(score, ppq=960, default_bpm=default_bpm)
             else:
                 kwargs = {
                     "ppq": 960,
+                    "default_bpm": default_bpm,
                     "curve_model": c_model,
                     "curve_strength": 0.75,
                     "curve_quantile": q,
