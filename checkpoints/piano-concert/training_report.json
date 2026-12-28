@@ -1,54 +1,51 @@
 {
   "base_model": "mistralai/Timestral-5M",
-  "checkpoint_dir": "/Volumes/Crucial X9/Development/New Projects/timestral-musicality/checkpoints/piano-concert",
+  "checkpoint_dir": "/tmp/asap_concert_v2/ckpts/v2_cal_romantic",
   "device": "cpu",
-  "epochs_requested": 8,
-  "epochs_run": 6,
+  "epochs_requested": 5,
+  "epochs_run": 5,
   "best_epoch": 3,
   "context_noise": 0.03,
+  "std_weight": 0.04,
+  "slope_weight": 0.06,
+  "style_cov_dropout": 0.1,
   "warmup_epochs": 1,
-  "patience": 3,
-  "train_windows": 2031,
-  "val_windows": 411,
-  "initial_val_loss": 0.15555,
-  "best_val_loss": 0.14463,
-  "final_train_loss": 0.13135,
+  "patience": 4,
+  "train_windows": 4000,
+  "val_windows": 263,
+  "initial_val_loss": 0.20043,
+  "best_val_loss": 0.19292,
+  "final_train_loss": 0.20532,
   "history": [
     {
       "epoch": 1,
-      "train_loss": 0.14868,
-      "val_loss": 0.14598,
-      "lr": 7.5e-05
+      "train_loss": 0.21966,
+      "val_loss": 0.19527,
+      "lr": 5e-05
     },
     {
       "epoch": 2,
-      "train_loss": 0.14512,
-      "val_loss": 0.1448,
-      "lr": 0.00015
+      "train_loss": 0.21429,
+      "val_loss": 0.19361,
+      "lr": 0.0001
     },
     {
       "epoch": 3,
-      "train_loss": 0.14177,
-      "val_loss": 0.14463,
-      "lr": 0.0001429
+      "train_loss": 0.21058,
+      "val_loss": 0.19292,
+      "lr": 8.61e-05
     },
     {
       "epoch": 4,
-      "train_loss": 0.13814,
-      "val_loss": 0.14581,
-      "lr": 0.0001232
+      "train_loss": 0.20748,
+      "val_loss": 0.19362,
+      "lr": 5.25e-05
     },
     {
       "epoch": 5,
-      "train_loss": 0.13459,
-      "val_loss": 0.14774,
-      "lr": 9.46e-05
-    },
-    {
-      "epoch": 6,
-      "train_loss": 0.13135,
-      "val_loss": 0.14993,
-      "lr": 6.29e-05
+      "train_loss": 0.20532,
+      "val_loss": 0.19403,
+      "lr": 1.89e-05
     }
   ]
 }

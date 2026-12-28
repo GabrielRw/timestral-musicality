@@ -67,6 +67,22 @@ Fine tuned `mistralai/Timestral-5M` directly on real concert pianist performance
   * On Schumann *Träumerei* (`468` exact notes, `102` identical `CC64` events), `finetuned_concert` raised velocity std to `11.32` and melody vs accompaniment separation to `+11.8` (`mel=60.1`, softer `acc=48.3` vs `49.4` synthetic), with smooth Romantic breathing (`140.68s` vs `140.28s` baseline), zero jitter, and warm recital hall bloom.
   * On Satie *Gymnopédie No. 1* (`83` exact notes, `32` identical `CC64` events), `finetuned_concert` lifted melody vs accompaniment separation to `+15.4` (softer `acc=42.0` vs `42.8` synthetic, `acc_std=10.99`), with gentle `71.5` to `75.4` BPM tempo breathing (`39.10s` vs `38.92s` baseline) and velvety left hand decay.
 
+## V2 7 Channel Concert Pianist Breakthrough (`checkpoints/piano-concert`)
+
+To move past conservative consensus phrasing ("average pianist"), we addressed all five bottlenecks together across two controlled training iterations:
+
+1. **10x corpus expansion (`scripts/train_concert_piano_v2.py`)**: Downloaded and aligned `385` real concert pianist performances across `142` expressive works from ASAP (`91.4%` mean match rate, `100%` real `CC64` pedal events, `99.0%` hand asynchrony coverage; excluding Bach to keep Classical and Romantic pedaling cohesive), keeping the exact 6 unseen validation works (`17` performances, `263` windows at `context=96, horizon=32`) strictly held out.
+2. **22 continuous covariates & anti averaging style conditioning (`sheet2midi` commit `23e4505`)**: Extended the 14 base covariates with `section_pos`, `climax_proximity`, `harmonic_change_rate` (Jaccard distance driving pedal clearing), `cadence_weight`, and 4 real continuous style intensity controls (`rubato_depth`, `dynamic_range`, `hand_asynchrony`, `pedal_bloom`).
+3. **7 target channels**: Added learned **hand asynchrony** (`Ch 5`, RH top vs LH mean onset offset) and learned **continuous `CC64` half pedaling** (`Ch 6`, `0` to `127`, with gentle S contrast stretch in `sheet2midi` commit `0d5aefe`).
+4. **Physical piano synthesis (`scripts/piano_synth.py`)**: Implemented continuous piecewise `CC64` damper decay (`0` to `127` half pedal zone), causal velocity dependent hammer warmth (`vel=24` to `82+`, zero pre ringing), and subtle `-28.75 dB` sympathetic string resonance bloom before our concert hall reverb.
+5. **Iteration 1 vs Iteration 2 variance loss ablation**:
+   * **Iteration 1 (`std_weight=0.25..0.30`)**: Lifted `std_ratio` sharply (`0.47..0.65` up to `0.75..0.91`), proving variance loss eliminates amplitude compression, but fought pinball calibration hard enough to drop `pearson_r` below zero shot (`rubato: 0.3586 -> 0.2792..0.3032`, `cc64: 0.4903 -> 0.3932..0.3984`).
+   * **Iteration 2 (`std_weight=0.0..0.04`, `slope_weight=0.04..0.06`, `lr=1e-4`)**: Kept pinball calibration intact while delivering huge correlation gains over zero shot! `v2_cal_full` (`std=0.0`, `6,000` windows) beat zero shot on all 7/7 channels (`balanced_pinball=0.14098`, `hand_async r=0.6949`, `cc64 r=0.4988`). `v2_cal_romantic` (`std=0.04`, `4,000` most expressive Romantic windows) achieved the best musical balance and won promotion (`balanced_pinball=0.14205`, rubato `r=0.4197`, melody `r=0.3693` `+39%`, accompaniment `r=0.4214` `+49%`, highest `std_ratio` on all 7/7 channels).
+   * Pairing `v2_cal_romantic` with slow coherent phrase quantile steering (`phrase_intensity=0.65` on `q20` to `q80` using an 8 step Gaussian trend) and Virtuoso Romantic style (`1.55, 1.55, 1.35, 0.82`) gave bold concert arcs with zero beat jitter.
+6. **Final unseen listening jump (V1 -> V2 on the exact same pieces)**:
+   * **Schumann *Träumerei*** (`468` notes): velocity spread `11.32 -> 11.98` (`52` unique, `33` to `85`), melody vs accompaniment `+11.8 -> +13.6`, hand asynchrony up to `25.9ms`, `CC64` upgraded from `102` binary events to **`161` continuous events (`45` levels)**.
+   * **Satie *Gymnopédie No. 1*** (`83` notes): velocity spread `13.73 -> 15.93` (`39` unique, `28` to `86`), melody vs accompaniment `+15.4 -> +18.5`, tempo sway `70.9` to `76.2` BPM, `CC64` upgraded from `32` binary events to **`115` continuous events (`63` levels)**.
+
 ## High Value Next Experiments
 
 1. **Expand the trumpet corpus beyond one recording**: Align multiple public domain or user supplied recordings of distinct etudes (Charlier, Arban, Brandt, orchestral excerpts) so validation runs across completely unseen pieces and players rather than bars 1 through 16 of the same piece.

@@ -38,6 +38,27 @@ CHANNEL_BOUNDS: tuple[tuple[float, float], ...] = (
     (-1.0, 1.0),
 )
 
+V2_TARGET_CHANNEL_NAMES: tuple[str, ...] = (
+    "log_ioi_ratio",
+    "onset_micro_offset",
+    "velocity_residual",
+    "articulation_ratio",
+    "accomp_velocity_residual",
+    "hand_asynchrony",
+    "cc64_pedal_depth",
+)
+V2_CHANNEL_SCALES: tuple[float, ...] = (0.18, 0.05, 1.0, 0.25, 1.0, 0.04, 0.50)
+V2_CHANNEL_BOUNDS: tuple[tuple[float, float], ...] = (
+    (-0.24, 0.24),
+    (-0.06, 0.06),
+    (-1.5, 1.5),
+    (-0.30, 0.30),
+    (-1.5, 1.5),
+    (-0.08, 0.08),
+    (0.0, 1.0),
+)
+DEFAULT_STYLE_PROFILE: tuple[float, float, float, float] = (1.0, 1.0, 0.7, 0.65)
+
 CONTINUOUS_COVARIATE_NAMES: tuple[str, ...] = (
     "pitch_norm",
     "interval_in",
@@ -170,6 +191,10 @@ class ExpressiveCurvePlan:
     quantile_boost: float = 0.0
     accomp_velocity_offsets: list[float] = field(default_factory=list)
     dual_voice_velocity: bool = False
+    hand_asynchrony_offsets: list[float] = field(default_factory=list)
+    cc64_pedal_curve: list[float] = field(default_factory=list)
+    piano_v2: bool = False
+    hand_asynchrony_scale: float = 1.0
     _cumulative_rubato_q: list[float] = field(default_factory=list, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -213,7 +238,19 @@ class ExpressiveCurvePlan:
         return int(round(self._interp(self.cc_offsets, q)))
 
     def articulation_scale_at(self, q: Fraction) -> float:
-        return _clamp(self._interp(self.articulation_scales, q), 0.75, 1.15)
+        lo, hi = (0.72, 1.18) if self.piano_v2 else (0.75, 1.15)
+        return _clamp(self._interp(self.articulation_scales, q), lo, hi)
+
+    def hand_asynchrony_ticks_at(self, q: Fraction, ppq: int) -> int:
+        if not self.hand_asynchrony_offsets:
+            return 0
+        val = _clamp(self._interp(self.hand_asynchrony_offsets, q) * self.hand_asynchrony_scale, -0.08, 0.08)
+        return int(round(val * ppq))
+
+    def cc64_value_at(self, q: Fraction) -> int:
+        if not self.cc64_pedal_curve:
+            return 127
+        return max(0, min(127, int(round(_clamp(self._interp(self.cc64_pedal_curve, q), 0.0, 1.0) * 127.0))))
 
     def tempo_rubato_multipliers(self) -> list[tuple[Fraction, float]]:
         """Convert log_ioi_ratios into smooth zero mean phrase (quarter, bpm_multiplier) points."""
@@ -222,20 +259,12 @@ class ExpressiveCurvePlan:
         vals = self.log_ioi_ratios
         n = len(vals)
         # Apply a wide Gaussian phrase smoother (radius 4 eighth notes, sigma 2.0) to eliminate beat jitter
-        smoothed: list[float] = []
-        radius = 4
-        denom = 2.0 * 2.0 * 2.0
-        for i in range(n):
-            acc = 0.0
-            w_sum = 0.0
-            for j in range(max(0, i - radius), min(n, i + radius + 1)):
-                d = j - i
-                w = math.exp(-(d * d) / denom)
-                acc += vals[j] * w
-                w_sum += w
-            smoothed.append(acc / w_sum if w_sum > 0.0 else vals[i])
+        smoothed = _gaussian_smooth_1d(vals, radius=4, sigma=2.0)
         mean_lr = sum(smoothed) / n
-        lo_m, hi_m = (0.88, 1.12) if self.rubato_scale <= 1.35 else (0.82, 1.18)
+        if self.piano_v2:
+            lo_m, hi_m = (0.78, 1.22)
+        else:
+            lo_m, hi_m = (0.88, 1.12) if self.rubato_scale <= 1.35 else (0.82, 1.18)
         out: list[tuple[Fraction, float]] = []
         for i, lr in enumerate(smoothed):
             mult = max(lo_m, min(hi_m, math.exp(-(lr - mean_lr) * self.rubato_scale)))
@@ -494,6 +523,126 @@ def extract_rich_covariates(
     return continuous, categorical
 
 
+def extract_v2_covariates(
+    play_notes: list[PlayNote],
+    slur_spans: list[tuple[Fraction, Fraction]],
+    dyn_planner: DynamicCurvePlanner,
+    tempo_source: Any,
+    total_quarters: Fraction,
+    *,
+    instrument: str = "piano",
+    style_id: int = 1,
+    step_quarters: Fraction = Fraction(1, 2),
+    style_profile: tuple[float, float, float, float] = DEFAULT_STYLE_PROFILE,
+) -> tuple[list[list[float]], list[list[float]]]:
+    """Extract 22 continuous and 4 categorical V2 piano covariates on a fixed quarter grid."""
+    step = step_quarters if step_quarters > 0 else Fraction(1, 2)
+    cov_cont, cov_cat = extract_rich_covariates(
+        play_notes,
+        slur_spans,
+        dyn_planner,
+        tempo_source,
+        total_quarters,
+        instrument=instrument,
+        style_id=style_id,
+        step_quarters=step,
+    )
+    n_steps = len(cov_cont[0])
+    dist_phrase_end = cov_cont[5]
+
+    ordered_notes = sorted(play_notes, key=lambda n: n.onset)
+    melody_notes: list[PlayNote] = []
+    if ordered_notes:
+        group: list[PlayNote] = [ordered_notes[0]]
+        for n in ordered_notes[1:]:
+            if n.onset == group[0].onset:
+                group.append(n)
+            else:
+                melody_notes.append(max(group, key=lambda x: (x.pitch.midi, -x.staff)))
+                group = [n]
+        melody_notes.append(max(group, key=lambda x: (x.pitch.midi, -x.staff)))
+
+    mel_onsets = [float(n.onset) for n in melody_notes]
+    mel_midis = [float(n.pitch.midi) for n in melody_notes]
+    all_spans = [
+        (float(n.onset), float(n.onset + n.duration), int(n.pitch.midi) % 12)
+        for n in ordered_notes
+        if n.duration > 0
+    ]
+
+    if melody_notes:
+        min_midi = min(mel_midis)
+        max_midi = max(mel_midis)
+        pitch_span = max(1.0, max_midi - min_midi)
+        global_apex_idx = max(range(len(melody_notes)), key=lambda idx: mel_midis[idx])
+    else:
+        min_midi = 60.0
+        pitch_span = 1.0
+        global_apex_idx = -1
+
+    section_pos: list[float] = []
+    climax_proximity: list[float] = []
+    harmonic_change_rate: list[float] = []
+    cadence_weight: list[float] = []
+
+    mel_idx = 0
+    for i in range(n_steps):
+        qf = float(step * i)
+        section_pos.append((qf % 64.0) / 64.0)
+
+        while mel_idx + 1 < len(melody_notes) and mel_onsets[mel_idx + 1] <= qf:
+            mel_idx += 1
+
+        if melody_notes:
+            win_indices = [k for k, on_f in enumerate(mel_onsets) if qf - 16.0 <= on_f <= qf + 16.0]
+            if win_indices:
+                apex_k = max(win_indices, key=lambda k: (mel_midis[k], -abs(mel_onsets[k] - qf)))
+            else:
+                apex_k = global_apex_idx
+            cur_apex_dist = abs(qf - mel_onsets[apex_k])
+            time_prox = math.exp(-(cur_apex_dist * cur_apex_dist) / (2.0 * 4.0 * 4.0))
+            cur_note = melody_notes[mel_idx]
+            cur_h = _clamp((mel_midis[mel_idx] - min_midi) / pitch_span, 0.0, 1.0)
+            climax_proximity.append(_clamp(0.6 * time_prox + 0.4 * cur_h, 0.0, 1.0))
+
+            tonic_pc = (cur_note.key_fifths * 7) % 12
+            rel_pc = (int(cur_note.pitch.midi) - tonic_pc) % 12
+            if rel_pc == 0:
+                stability = 1.0
+            elif rel_pc == 7:
+                stability = 0.75
+            else:
+                stability = 0.25
+            dur_norm = _clamp(float(cur_note.duration) / 2.0, 0.0, 1.0)
+            end_prox = _clamp(1.0 - dist_phrase_end[i], 0.0, 1.0)
+            cadence_weight.append(_clamp((stability + end_prox + dur_norm) / 3.0, 0.0, 1.0))
+        else:
+            climax_proximity.append(0.0)
+            cadence_weight.append(0.0)
+
+        prev_pcs = {pc for on_f, off_f, pc in all_spans if on_f < qf and off_f > qf - 2.0}
+        next_pcs = {pc for on_f, off_f, pc in all_spans if on_f < qf + 2.0 and off_f > qf}
+        union_pcs = prev_pcs | next_pcs
+        if not union_pcs:
+            harmonic_change_rate.append(0.0)
+        else:
+            inter_pcs = prev_pcs & next_pcs
+            harmonic_change_rate.append(_clamp(1.0 - (len(inter_pcs) / len(union_pcs)), 0.0, 1.0))
+
+    rubato_depth, dynamic_range, hand_async, pedal_bloom = (float(x) for x in style_profile)
+    v2_cont = list(cov_cont) + [
+        section_pos,
+        climax_proximity,
+        harmonic_change_rate,
+        cadence_weight,
+        [rubato_depth] * n_steps,
+        [dynamic_range] * n_steps,
+        [hand_async] * n_steps,
+        [pedal_bloom] * n_steps,
+    ]
+    return v2_cont, cov_cat
+
+
 def extract_score_covariates(
     play_notes: list[PlayNote],
     slur_spans: list[tuple[Fraction, Fraction]],
@@ -642,6 +791,24 @@ def _extract_forecast_array(forecast_obj: Any, quantile: float) -> list[list[flo
     return [[float(x) for x in ch] for ch in data]
 
 
+def _gaussian_smooth_1d(vals: list[float], radius: int, sigma: float) -> list[float]:
+    n = len(vals)
+    if n < 3 or radius <= 0 or sigma <= 0.0:
+        return list(vals)
+    denom = 2.0 * sigma * sigma
+    out: list[float] = []
+    for i in range(n):
+        acc = 0.0
+        w_sum = 0.0
+        for j in range(max(0, i - radius), min(n, i + radius + 1)):
+            d = j - i
+            w = math.exp(-(d * d) / denom)
+            acc += vals[j] * w
+            w_sum += w
+        out.append(acc / w_sum if w_sum > 0.0 else vals[i])
+    return out
+
+
 def _smooth_series(vals: list[float]) -> list[float]:
     if len(vals) < 3:
         return list(vals)
@@ -661,9 +828,9 @@ def _as_float32_array(nested: list[list[list[float]]]) -> Any:
         return nested
 
 
-def _normalize_5ch(raw_ch: list[list[float]], pred_len: int) -> list[list[float]]:
-    """Normalize 3 channel legacy mocks (vel, cc, micro) or full 5 channel outputs."""
-    if len(raw_ch) == 3:
+def _normalize_nch(raw_ch: list[list[float]], pred_len: int, n_ch: int) -> list[list[float]]:
+    """Normalize forecast channels to shape (n_ch, pred_len), preserving 3 channel legacy mocks."""
+    if n_ch == 5 and len(raw_ch) == 3:
         zeros = [0.0] * pred_len
         vel = (raw_ch[0] + zeros)[:pred_len]
         cc = (raw_ch[1] + zeros)[:pred_len]
@@ -671,7 +838,7 @@ def _normalize_5ch(raw_ch: list[list[float]], pred_len: int) -> list[list[float]
         return [list(zeros), micro, vel, list(zeros), cc]
 
     out: list[list[float]] = []
-    for ch_idx in range(5):
+    for ch_idx in range(n_ch):
         if ch_idx < len(raw_ch):
             seq = list(raw_ch[ch_idx][:pred_len])
         else:
@@ -683,19 +850,27 @@ def _normalize_5ch(raw_ch: list[list[float]], pred_len: int) -> list[list[float]
     return out
 
 
+def _normalize_5ch(raw_ch: list[list[float]], pred_len: int) -> list[list[float]]:
+    """Normalize 3 channel legacy mocks (vel, cc, micro) or full 5 channel outputs."""
+    return _normalize_nch(raw_ch, pred_len, 5)
+
+
 def _forecast_window(
     model: Any,
     sig: inspect.Signature,
-    ctx_5ch: list[list[float]],
+    ctx_ch: list[list[float]],
     cov_cont_full: list[list[float]],
     cov_cat_full: list[list[float]],
     pred_len: int,
     quantile: float,
     *,
     return_bounds: bool = False,
+    n_ch: int = 5,
+    low_q: float = 0.1,
+    high_q: float = 0.9,
 ) -> Any:
     if "known_covariates" in sig.parameters:
-        context_payload = _as_float32_array([ctx_5ch])
+        context_payload = _as_float32_array([ctx_ch])
         known_covs = _as_float32_array([cov_cont_full])
         kwargs: dict[str, Any] = {
             "prediction_length": pred_len,
@@ -709,22 +884,22 @@ def _forecast_window(
             kwargs["clip_nonnegative"] = False
         fc_obj = model.forecast(context_payload, **kwargs)
     elif "known_future" in sig.parameters:
-        ctx_len = len(ctx_5ch[0])
-        context_channels = ctx_5ch + [c[:ctx_len] for c in cov_cont_full]
+        ctx_len = len(ctx_ch[0])
+        context_channels = ctx_ch + [c[:ctx_len] for c in cov_cont_full]
         context_payload = _as_float32_array([context_channels])
         future_covs = _as_float32_array([[c[ctx_len:ctx_len + pred_len] for c in cov_cont_full]])
         fc_obj = model.forecast(context_payload, prediction_length=pred_len, known_future=future_covs)
     else:
-        ctx_len = len(ctx_5ch[0])
-        context_channels = ctx_5ch + [c[:ctx_len] for c in cov_cont_full]
+        ctx_len = len(ctx_ch[0])
+        context_channels = ctx_ch + [c[:ctx_len] for c in cov_cont_full]
         context_payload = _as_float32_array([context_channels])
         fc_obj = model.forecast(context_payload, prediction_length=pred_len)
 
-    mid = _normalize_5ch(_extract_forecast_array(fc_obj, quantile), pred_len)
+    mid = _normalize_nch(_extract_forecast_array(fc_obj, quantile), pred_len, n_ch)
     if not return_bounds:
         return mid
-    low = _normalize_5ch(_extract_forecast_array(fc_obj, 0.1), pred_len)
-    high = _normalize_5ch(_extract_forecast_array(fc_obj, 0.9), pred_len)
+    low = _normalize_nch(_extract_forecast_array(fc_obj, low_q), pred_len, n_ch)
+    high = _normalize_nch(_extract_forecast_array(fc_obj, high_q), pred_len, n_ch)
     return mid, low, high
 
 
@@ -756,8 +931,12 @@ def generate_timestral_curves(
     init_context: int | None = None,
     seed: int = 42,
     dual_voice_velocity: bool = False,
+    piano_v2: bool = False,
+    style_profile: tuple[float, float, float, float] | None = None,
+    phrase_intensity: float = 0.0,
+    hand_asynchrony_scale: float = 1.0,
 ) -> ExpressiveCurvePlan:
-    """Generate bounded 5 channel expressive curves using rolling phrase windows."""
+    """Generate bounded 5 or 7 channel expressive curves using rolling phrase windows."""
     model_id = resolve_timestral_model_id(model_name)
     clamped_strength = _clamp(float(strength), 0.0, 1.5)
     clamped_q = _clamp(float(quantile), 0.01, 0.99)
@@ -767,46 +946,94 @@ def generate_timestral_curves(
     bloom = _clamp(float(bloom_strength), 0.0, 1.0)
     breath_q = _clamp(float(phrase_breath_quarters), 0.0, 0.35)
     q_boost = _clamp(float(quantile_boost), 0.0, 1.5)
+    p_intensity = _clamp(float(phrase_intensity), 0.0, 1.5)
     rng = random.Random(seed)
-    ar_rho = (0.72, 0.35, 0.68, 0.40, 0.75)
-    ar_state = [0.0] * 5
+    n_ch = 7 if piano_v2 else 5
+    active_bounds = V2_CHANNEL_BOUNDS if piano_v2 else CHANNEL_BOUNDS
+    active_scales = V2_CHANNEL_SCALES if piano_v2 else CHANNEL_SCALES
+    ar_rho = (0.72, 0.35, 0.68, 0.40, 0.75, 0.50, 0.0) if piano_v2 else (0.72, 0.35, 0.68, 0.40, 0.75)
+    ar_state = [0.0] * n_ch
     max_timing_q = (
-        0.05
-        if (temp == 0.0 and rub_scale <= 1.0 and q_boost == 0.0 and clamped_strength <= 1.0)
-        else _clamp(
+        0.06
+        if piano_v2
+        else (
             0.05
-            + 0.05 * temp
-            + 0.03 * max(0.0, rub_scale - 1.0)
-            + 0.025 * min(1.0, q_boost)
-            + 0.02 * max(0.0, clamped_strength - 1.0),
-            0.05,
-            0.14,
+            if (temp == 0.0 and rub_scale <= 1.0 and q_boost == 0.0 and clamped_strength <= 1.0)
+            else _clamp(
+                0.05
+                + 0.05 * temp
+                + 0.03 * max(0.0, rub_scale - 1.0)
+                + 0.025 * min(1.0, q_boost)
+                + 0.02 * max(0.0, clamped_strength - 1.0),
+                0.05,
+                0.14,
+            )
         )
     )
+    if piano_v2 and (temp > 0.0 or rub_scale > 1.0 or q_boost > 0.0):
+        max_timing_q = _clamp(max_timing_q + 0.02 * temp, 0.06, 0.14)
     extra_timing_gain = (
         0.0
         if (temp == 0.0 and rub_scale <= 1.0 and q_boost == 0.0)
         else (0.65 + 0.55 * temp + 0.25 * max(0.0, rub_scale - 1.0) + 0.20 * min(1.0, q_boost))
     )
-    cov_cont, cov_cat = extract_rich_covariates(
-        play_notes,
-        slur_spans,
-        dyn_planner,
-        tempo_source,
-        total_quarters,
-        instrument=instrument,
-        style_id=style_id,
-        step_quarters=step_quarters,
-    )
+    if piano_v2:
+        active_profile = style_profile if style_profile is not None else (1.35, 1.35, 1.15, 0.75)
+        cov_cont, cov_cat = extract_v2_covariates(
+            play_notes,
+            slur_spans,
+            dyn_planner,
+            tempo_source,
+            total_quarters,
+            instrument=instrument,
+            style_id=style_id,
+            step_quarters=step_quarters,
+            style_profile=active_profile,
+        )
+    else:
+        cov_cont, cov_cat = extract_rich_covariates(
+            play_notes,
+            slur_spans,
+            dyn_planner,
+            tempo_source,
+            total_quarters,
+            instrument=instrument,
+            style_id=style_id,
+            step_quarters=step_quarters,
+        )
     total_len = len(cov_cont[0])
+    if piano_v2 and window_context == 48 and window_horizon == 24:
+        w_ctx_max = 96
+        w_hor_max = 32
+        w_stride_max = 16 if window_stride == 12 else max(1, min(32, int(window_stride)))
+    else:
+        w_ctx_max = max(4, int(window_context))
+        w_hor_max = max(1, int(window_horizon))
+        w_stride_max = max(1, min(w_hor_max, int(window_stride)))
+
     if init_context is not None:
-        init_ctx = min(window_context, max(4, min(int(init_context), max(4, total_len // 2))))
+        init_ctx = min(w_ctx_max, max(4, min(int(init_context), max(4, total_len // 2))))
+    elif piano_v2:
+        init_ctx = min(32, max(8, total_len // 3)) if total_len >= 12 else min(w_ctx_max, max(4, total_len // 2))
     else:
         init_ctx = min(window_context, max(4, min(32, total_len // 2)))
+
     # Precompute full score expressive prior so rolling windows never collapse into damped self feedback
-    full_seed = build_expressive_seed(cov_cont, total_len, style_id=style_id)
-    if dual_voice_velocity:
-        full_seed[4] = [_clamp(0.55 * full_seed[2][i] + 0.12 * cov_cont[7][i], -1.0, 1.0) for i in range(total_len)]
+    if piano_v2:
+        base_seed = build_expressive_seed(cov_cont[:14], total_len, style_id=style_id)
+        full_seed = [
+            list(base_seed[0]),
+            list(base_seed[1]),
+            list(base_seed[2]),
+            list(base_seed[3]),
+            [_clamp(0.55 * base_seed[2][i] + 0.12 * cov_cont[7][i], -1.5, 1.5) for i in range(total_len)],
+            [0.0] * total_len,
+            [0.15 if cov_cont[16][i] > 0.45 else 0.72 for i in range(total_len)],
+        ]
+    else:
+        full_seed = build_expressive_seed(cov_cont, total_len, style_id=style_id)
+        if dual_voice_velocity:
+            full_seed[4] = [_clamp(0.55 * full_seed[2][i] + 0.12 * cov_cont[7][i], -1.0, 1.0) for i in range(total_len)]
     model = forecaster if forecaster is not None else load_timestral_forecaster(model_id, device=device)
     sig = inspect.signature(model.forecast)
 
@@ -814,16 +1041,13 @@ def generate_timestral_curves(
     running: list[list[float]] = [list(ch[:init_ctx]) for ch in full_seed]
     pos = init_ctx
     win_count = 0
-    w_ctx_max = max(4, int(window_context))
-    w_hor_max = max(1, int(window_horizon))
-    w_stride_max = max(1, min(w_hor_max, int(window_stride)))
 
     while pos < total_len:
         cur_ctx_start = max(0, pos - w_ctx_max)
         ctx_len = pos - cur_ctx_start
         ctx_slice: list[list[float]] = []
-        for ch_idx in range(5):
-            lo, hi = CHANNEL_BOUNDS[ch_idx]
+        for ch_idx in range(n_ch):
+            lo, hi = active_bounds[ch_idx]
             ctx_slice.append(
                 [
                     _clamp(
@@ -839,17 +1063,65 @@ def generate_timestral_curves(
         cont_slice = [c[cur_ctx_start:pos + pred_len] for c in cov_cont]
         cat_slice = [c[cur_ctx_start:pos + pred_len] for c in cov_cat]
 
-        if temp > 0.0 or q_boost > 0.0:
+        if piano_v2 and p_intensity > 0.0:
             mid_pred, low_pred, high_pred = _forecast_window(
-                model, sig, ctx_slice, cont_slice, cat_slice, pred_len, clamped_q, return_bounds=True
+                model,
+                sig,
+                ctx_slice,
+                cont_slice,
+                cat_slice,
+                pred_len,
+                clamped_q,
+                return_bounds=True,
+                n_ch=n_ch,
+                low_q=0.2,
+                high_q=0.8,
             )
             win_pred: list[list[float]] = []
-            for ch_idx in range(5):
+            for ch_idx in range(n_ch):
+                if ch_idx in (0, 2, 4, 5):
+                    trend = _gaussian_smooth_1d(mid_pred[ch_idx], radius=8, sigma=4.0)
+                    t_mean = sum(trend) / max(1, len(trend))
+                    ref_scale = max(1e-4, 0.25 * active_scales[ch_idx])
+                    rho = ar_rho[ch_idx]
+                    sigma = math.sqrt(max(0.0, 1.0 - rho * rho))
+                    seq: list[float] = []
+                    for p_i in range(pred_len):
+                        m_v = mid_pred[ch_idx][p_i]
+                        lo_v = min(m_v, low_pred[ch_idx][p_i])
+                        hi_v = max(m_v, high_pred[ch_idx][p_i])
+                        u_det = math.tanh(1.1 * (trend[p_i] - t_mean) / ref_scale) * p_intensity
+                        val = m_v + u_det * ((hi_v - m_v) if u_det >= 0.0 else (m_v - lo_v))
+                        if temp > 0.0:
+                            ar_state[ch_idx] = rho * ar_state[ch_idx] + sigma * rng.gauss(0.0, 1.0)
+                            u_rand = _clamp(ar_state[ch_idx] * temp * 0.60, -1.0, 1.0)
+                            val += 0.35 * u_rand * ((hi_v - m_v) if u_rand >= 0.0 else (m_v - lo_v))
+                        seq.append(val)
+                    win_pred.append(seq)
+                else:
+                    win_pred.append(list(mid_pred[ch_idx]))
+        elif temp > 0.0 or q_boost > 0.0:
+            mid_pred, low_pred, high_pred = _forecast_window(
+                model,
+                sig,
+                ctx_slice,
+                cont_slice,
+                cat_slice,
+                pred_len,
+                clamped_q,
+                return_bounds=True,
+                n_ch=n_ch,
+            )
+            win_pred = []
+            for ch_idx in range(n_ch):
+                if piano_v2 and ch_idx == 6:
+                    win_pred.append(list(mid_pred[ch_idx]))
+                    continue
                 rho = ar_rho[ch_idx]
                 sigma = math.sqrt(max(0.0, 1.0 - rho * rho))
                 m_mean = sum(mid_pred[ch_idx]) / max(1, pred_len)
-                ref_scale = max(1e-4, 0.25 * CHANNEL_SCALES[ch_idx])
-                seq: list[float] = []
+                ref_scale = max(1e-4, 0.25 * active_scales[ch_idx])
+                seq = []
                 for p_i in range(pred_len):
                     m_v = mid_pred[ch_idx][p_i]
                     lo_v = min(m_v, low_pred[ch_idx][p_i])
@@ -872,14 +1144,16 @@ def generate_timestral_curves(
                             seq.append(m_v + u * (m_v - lo_v))
                 win_pred.append(seq)
         else:
-            win_pred = _forecast_window(model, sig, ctx_slice, cont_slice, cat_slice, pred_len, clamped_q)
+            win_pred = _forecast_window(
+                model, sig, ctx_slice, cont_slice, cat_slice, pred_len, clamped_q, n_ch=n_ch
+            )
         win_count += 1
 
         # Keep timing channels gently centered around local phrase prior without erasing style biases
         anchored: list[list[float]] = []
-        for ch_idx in range(5):
-            lo, hi = CHANNEL_BOUNDS[ch_idx]
-            if ch_idx == 1 and max_timing_q > 0.05:
+        for ch_idx in range(n_ch):
+            lo, hi = active_bounds[ch_idx]
+            if ch_idx == 1 and max_timing_q > (0.06 if piano_v2 else 0.05):
                 lo, hi = -max_timing_q, max_timing_q
             raw_vals = list(win_pred[ch_idx])
             dc_shift = 0.0
@@ -895,20 +1169,25 @@ def generate_timestral_curves(
             overlap = min(cur_len - pos, pred_len)
             for k in range(overlap):
                 w = 0.5 * (1.0 - math.cos(math.pi * (k + 1) / (overlap + 1)))
-                for ch_idx in range(5):
+                for ch_idx in range(n_ch):
                     running[ch_idx][pos + k] = (1.0 - w) * running[ch_idx][pos + k] + w * anchored[ch_idx][k]
             for k in range(overlap, pred_len):
-                for ch_idx in range(5):
+                for ch_idx in range(n_ch):
                     running[ch_idx].append(anchored[ch_idx][k])
         else:
-            for ch_idx in range(5):
+            for ch_idx in range(n_ch):
                 running[ch_idx].extend(anchored[ch_idx])
 
         if pos + pred_len >= total_len:
             break
         pos += min(w_stride_max, pred_len)
 
-    smoothed = [_smooth_series(ch[:total_len]) for ch in running]
+    if piano_v2:
+        smoothed = [_smooth_series(ch[:total_len]) for ch in running[:6]]
+        raw_ch6 = list(running[6][:total_len])
+    else:
+        smoothed = [_smooth_series(ch[:total_len]) for ch in running]
+        raw_ch6 = []
 
     # Add contextual micro delay nuance on leaps and dense passages when humanization is enabled
     if extra_timing_gain > 0.0:
@@ -927,23 +1206,42 @@ def generate_timestral_curves(
             enhanced_micro.append(_clamp(val, -max_timing_q, max_timing_q))
         smoothed[1] = enhanced_micro
 
-    ioi_cap = 0.16 * max(1.0, min(1.35, clamped_strength))
-    vel_cap = 14.0 * max(1.0, clamped_strength)
-    cc_cap = 16.0 * max(1.0, clamped_strength)
+    if piano_v2:
+        ioi_cap = 0.24 * max(1.0, min(1.3, clamped_strength))
+        log_ioi = [_clamp(v * clamped_strength, -ioi_cap, ioi_cap) for v in smoothed[0]]
+        micro_off = [_clamp(v * clamped_strength, -0.06, 0.06) for v in smoothed[1]]
+        vel_off = [_clamp(v * 16.0 * clamped_strength, -26.0, 26.0) for v in smoothed[2]]
+        art_scales = [_clamp(1.0 + v * clamped_strength, 0.72, 1.18) for v in smoothed[3]]
+        accomp_vel_off = [_clamp(v * 14.0 * clamped_strength, -22.0, 22.0) for v in smoothed[4]]
+        async_off = [_clamp(v * clamped_strength, -0.08, 0.08) for v in smoothed[5]]
+        harm_chg = cov_cont[16]
+        cc64_curve = []
+        for i, v in enumerate(raw_ch6):
+            p = _clamp(0.52 + 1.45 * (v - 0.50), 0.0, 0.96)
+            if harm_chg[i] > 0.55 and p < 0.62:
+                p = min(p, 0.22)
+            cc64_curve.append(p)
+        cc_off = [_clamp(v * 16.0 * clamped_strength, -22.0, 22.0) for v in smoothed[2]]
+    else:
+        ioi_cap = 0.16 * max(1.0, min(1.35, clamped_strength))
+        vel_cap = 14.0 * max(1.0, clamped_strength)
+        cc_cap = 16.0 * max(1.0, clamped_strength)
 
-    log_ioi = [_clamp(v * clamped_strength, -ioi_cap, ioi_cap) for v in smoothed[0]]
-    micro_off = [_clamp(v * clamped_strength, -max_timing_q, max_timing_q) for v in smoothed[1]]
-    vel_off = [_clamp(v * 14.0 * clamped_strength, -vel_cap, vel_cap) for v in smoothed[2]]
-    accomp_vel_off = (
-        [_clamp(v * 14.0 * clamped_strength, -vel_cap, vel_cap) for v in smoothed[4]]
-        if dual_voice_velocity
-        else []
-    )
-    art_scales = [_clamp(1.0 + v * clamped_strength, 0.75, 1.15) for v in smoothed[3]]
-    cc_off = [
-        _clamp(v * 16.0 * clamped_strength, -cc_cap, cc_cap)
-        for v in (smoothed[2] if dual_voice_velocity else smoothed[4])
-    ]
+        log_ioi = [_clamp(v * clamped_strength, -ioi_cap, ioi_cap) for v in smoothed[0]]
+        micro_off = [_clamp(v * clamped_strength, -max_timing_q, max_timing_q) for v in smoothed[1]]
+        vel_off = [_clamp(v * 14.0 * clamped_strength, -vel_cap, vel_cap) for v in smoothed[2]]
+        accomp_vel_off = (
+            [_clamp(v * 14.0 * clamped_strength, -vel_cap, vel_cap) for v in smoothed[4]]
+            if dual_voice_velocity
+            else []
+        )
+        art_scales = [_clamp(1.0 + v * clamped_strength, 0.75, 1.15) for v in smoothed[3]]
+        async_off = []
+        cc64_curve = []
+        cc_off = [
+            _clamp(v * 16.0 * clamped_strength, -cc_cap, cc_cap)
+            for v in (smoothed[2] if dual_voice_velocity else smoothed[4])
+        ]
 
     # Mark phrase boundaries where slur arches reset to keep rubato drift grounded
     step_f = float(step_quarters)
@@ -967,10 +1265,14 @@ def generate_timestral_curves(
         window_count=max(1, win_count),
         rubato_scale=rub_scale,
         max_timing_quarters=max_timing_q,
-        use_tempo_rubato=(rub_scale > 1.0),
+        use_tempo_rubato=True if piano_v2 else (rub_scale > 1.0),
         bloom_strength=bloom,
         phrase_breath_quarters=breath_q,
         quantile_boost=q_boost,
         accomp_velocity_offsets=accomp_vel_off,
-        dual_voice_velocity=dual_voice_velocity,
+        dual_voice_velocity=True if piano_v2 else dual_voice_velocity,
+        hand_asynchrony_offsets=async_off,
+        cc64_pedal_curve=cc64_curve,
+        piano_v2=piano_v2,
+        hand_asynchrony_scale=hand_asynchrony_scale,
     )

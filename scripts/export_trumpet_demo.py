@@ -209,13 +209,17 @@ def main() -> None:
             }
         )
         concert_kw = {
-            "curve_strength": 0.85,
-            "curve_anchor": 0.50,
-            "curve_rubato": 1.20,
+            "curve_strength": 1.0,
+            "curve_anchor": 0.40,
+            "curve_rubato": 1.35,
             "curve_temperature": 0.0,
             "curve_bloom": 0.0,
             "curve_breath": 0.0,
-            "curve_dual_voice": True,
+            "curve_piano_v2": True,
+            "curve_style_profile": (1.55, 1.55, 1.35, 0.82),
+            "curve_phrase_intensity": 0.65,
+            "curve_hand_asynchrony": 1.10,
+            "curve_use_learned_pedal": True,
         }
         variants = [
             ("baseline", None, None, 0.5, 0, {}),

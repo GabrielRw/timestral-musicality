@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from piano_reverb import apply_concert_hall_reverb
+from piano_synth import apply_master_limiter, match_active_rms, render_piano_audio
 
 import os
 REPO_DIR = Path(__file__).resolve().parents[1]
@@ -51,8 +51,6 @@ TEXT_MUTED = (148, 163, 184)
 GRID_LINE = (35, 41, 54)
 PEDAL_GREEN = (34, 197, 94)
 
-SALAMANDER_LAYERS = [1, 4, 8, 12, 16]
-SALAMANDER_PITCHES = ["C", "", "", "Ds", "", "", "Fs", "", "", "A"]
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 VARIANTS: list[dict[str, Any]] = [
@@ -61,7 +59,7 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "1. Without Timestral",
         "label": "Without Timestral (Rule Based Baseline)",
         "accent": (148, 163, 184),
-        "pedal_desc": "Identical voicing, CC64 pedal, and concert hall reverb",
+        "pedal_desc": "Physical piano synth + deterministic CC64 pedal",
         "mp3_path": MP3_BASE_PATH,
     },
     {
@@ -69,7 +67,7 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "2. Synthetic FT",
         "label": "Fine Tuned Timestral 5M (Synthetic Romantic)",
         "accent": (167, 139, 250),
-        "pedal_desc": "Identical voicing, CC64 pedal, and concert hall reverb",
+        "pedal_desc": "Physical piano synth + deterministic CC64 pedal",
         "mp3_path": MP3_ROM_PATH,
     },
     {
@@ -77,7 +75,7 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "3. Concert Pianist FT",
         "label": "Fine Tuned Timestral 5M (ASAP Concert Pianists)",
         "accent": (34, 197, 94),
-        "pedal_desc": "Dual voice ASAP pianist MIDI + concert hall reverb (CC64 identical)",
+        "pedal_desc": "ASAP V2: half pedal, hand async, rubato",
         "mp3_path": MP3_CON_PATH,
     },
 ]
@@ -125,38 +123,6 @@ def midi_name(midi: int) -> str:
     return f"{NOTE_NAMES[midi % 12]}{midi // 12 - 1}"
 
 
-def salamander_sample(midi: int, velocity: int) -> tuple[str, float, float]:
-    root = max(21, min(108, 21 + round((midi - 21) / 3) * 3))
-    dynamic = max(0.01, min(1.0, velocity / 127.0))
-    layer = min(SALAMANDER_LAYERS, key=lambda c: abs(c / 16.0 - dynamic))
-    pitch = SALAMANDER_PITCHES[root % 12]
-    fname = f"{pitch}{root // 12 - 1}v{layer}.mp3"
-    rate = 2.0 ** ((midi - root) / 12.0)
-    gain = min(1.35, dynamic / (layer / 16.0))
-    return fname, rate, gain
-
-
-def decode_mp3_stereo(path: Path) -> np.ndarray:
-    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-ar", str(SR), "pipe:1"]
-    raw = subprocess.check_output(cmd)
-    return np.frombuffer(raw, dtype=np.float32).reshape(-1, 2)
-
-
-def pedal_release_time(cc64: list[list[float]], t_off: float, max_end: float) -> float:
-    if not cc64:
-        return t_off
-    down = False
-    for t_c, val in cc64:
-        if t_c <= t_off + 0.005:
-            down = val >= 64
-        else:
-            if not down:
-                return t_off
-            if val < 64:
-                return min(max_end, t_c)
-    return min(max_end, t_off + 2.5) if down else t_off
-
-
 def slice_window_notes(variant: dict[str, Any], base_notes: list[list[Any]]) -> tuple[list[list[Any]], list[list[Any]], list[list[float]], float]:
     win_end_base = WIN_START_SEC + WIN_MUSIC_SEC
     idxs = [i for i, bn in enumerate(base_notes) if WIN_START_SEC - 0.04 <= bn[0] < win_end_base - 0.04]
@@ -184,55 +150,9 @@ def slice_window_notes(variant: dict[str, Any], base_notes: list[list[Any]]) -> 
             prev_val = int(val)
         elif tc <= win_t0 + win_span + 0.6:
             cc64_shifted.append([tc - win_t0, int(val)])
-    if prev_val >= 64:
-        cc64_shifted.insert(0, [0.0, 127])
+    if prev_val >= 8 and (not cc64_shifted or cc64_shifted[0][0] > 0.001):
+        cc64_shifted.insert(0, [0.0, prev_val])
     return paired_notes, paired_base, cc64_shifted, win_span
-
-
-def render_clip_audio(notes: list[list[Any]], cc64: list[list[float]], sample_cache: dict[str, np.ndarray], clip_sec: float) -> np.ndarray:
-    n_samples = int(round(clip_sec * SR))
-    buf = np.zeros((n_samples, 2), dtype=np.float32)
-    max_end = clip_sec - 0.2
-
-    for t_on_raw, t_off_raw, midi, vel, _, _ in notes:
-        t_on = max(0.0, t_on_raw)
-        t_off = max(t_on + 0.06, t_off_raw)
-        sus_off = pedal_release_time(cc64, t_off, max_end)
-        dur = max(0.06, sus_off - t_on)
-        fname, rate, gain = salamander_sample(int(midi), int(vel))
-        if fname not in sample_cache:
-            sample_cache[fname] = decode_mp3_stereo(SALAMANDER_DIR / fname)
-        src = sample_cache[fname]
-
-        release_sec = 0.42 + max(0.0, (60.0 - float(midi)) / 39.0) * 0.28
-        total_sec = dur + release_sec
-        out_len = min(int(round(total_sec * SR)), n_samples - int(round(t_on * SR)))
-        if out_len <= 16:
-            continue
-
-        pos = np.arange(out_len, dtype=np.float32) * float(rate)
-        valid_len = int(np.searchsorted(pos, float(src.shape[0] - 1), side="left"))
-        if valid_len <= 16:
-            continue
-        pos = pos[:valid_len]
-        idx0 = pos.astype(np.int32)
-        frac = (pos - idx0)[:, None]
-        seg = src[idx0] * (1.0 - frac) + src[idx0 + 1] * frac
-
-        env = np.ones(valid_len, dtype=np.float32) * float(gain * 0.42)
-        atk_n = min(valid_len, max(1, int(round(0.002 * SR))))
-        env[:atk_n] *= np.linspace(0.0, 1.0, atk_n, dtype=np.float32)
-        rel_start_n = int(round(dur * SR))
-        if rel_start_n < valid_len:
-            rel_t = np.arange(valid_len - rel_start_n, dtype=np.float32) / float(SR)
-            env[rel_start_n:] *= np.exp(-5.0 * rel_t / float(release_sec))
-
-        start_n = int(round(t_on * SR))
-        buf[start_n:start_n + valid_len] += seg * env[:, None]
-
-    fade_n = int(round(0.55 * SR))
-    buf[-fade_n:] *= np.linspace(1.0, 0.0, fade_n, dtype=np.float32)[:, None]
-    return buf
 
 
 def _save_mp3_from_f32(arr: np.ndarray, out_path: Path) -> None:
@@ -271,6 +191,7 @@ def compute_stats(notes: list[list[Any]], bnotes: list[list[Any]], v: dict[str, 
         "bpm_max": v["bpm_max"],
         "cc11_count": v["cc11_count"],
         "cc64_count": v.get("cc64_count", len(v.get("cc64", []))),
+        "uniq_cc64": len({int(ev[1]) for ev in v.get("cc64", [])}),
         "duration": v["duration"],
     }
 
@@ -310,7 +231,7 @@ def draw_intro(fonts: dict[str, ImageFont.FreeTypeFont]) -> Image.Image:
         px += pill_w + pill_gap
     draw.text(
         (W // 2, 504),
-        "Bars 3 to 9 rendered with Yamaha C5 Salamander Grand Piano (5 velocity layers, syncopated CC64 pedal)",
+        "Bars 3 to 9 rendered with Yamaha C5 Salamander Grand Piano (5 velocity layers, physical CC64 pedal)",
         font=fonts["body"],
         fill=TEXT_MUTED,
         anchor="mm",
@@ -365,7 +286,7 @@ def draw_outro(fonts: dict[str, ImageFont.FreeTypeFont], full_stats: dict[str, d
         ("Melody vs Accompaniment", f"{b_s['hi_lo']:+.1f}", f"{r_s['hi_lo']:+.1f}", f"{c_s['hi_lo']:+.1f}"),
         ("Tempo breathing (BPM)", f"{b_s['bpm_min']:.1f} to {b_s['bpm_max']:.1f}", f"{r_s['bpm_min']:.1f} to {r_s['bpm_max']:.1f}", f"{c_s['bpm_min']:.1f} to {c_s['bpm_max']:.1f}"),
         ("Total duration (sec)", f"{b_s['duration']:.2f}s", f"{r_s['duration']:.2f}s", f"{c_s['duration']:.2f}s"),
-        ("CC64 sustain pedal", f"Identical ({b_s['cc64_count']} ev)", f"Identical ({r_s['cc64_count']} ev)", f"Identical ({c_s['cc64_count']} ev)"),
+        ("CC64 sustain pedal", f"{b_s['cc64_count']} binary", f"{r_s['cc64_count']} binary", f"{c_s['cc64_count']} cont. ({c_s['uniq_cc64']} lv)"),
         ("CC11 expression events", str(b_s["cc11_count"]), str(r_s["cc11_count"]), str(c_s["cc11_count"])),
     ]
     for idx, row in enumerate(rows):
@@ -379,7 +300,7 @@ def draw_outro(fonts: dict[str, ImageFont.FreeTypeFont], full_stats: dict[str, d
 
     draw.text(
         (W // 2, 638),
-        "Strictly controlled A/B comparison: identical voicing, CC64 pedaling, and concert hall reverb",
+        "Physical Salamander piano synth with half pedaling, hammer warmth, sympathetic resonance, and hall reverb",
         font=fonts["mono_sm"],
         fill=TEXT_MUTED,
         anchor="mm",
@@ -444,7 +365,7 @@ def draw_variant_base(
         draw.line([(x0 + 1, py), (x1 - 1, py)], fill=GRID_LINE, width=1)
         draw.text((x0 - 10, py), midi_name(midi), font=fonts["mono_sm"], fill=TEXT_MUTED, anchor="rm")
 
-    v_lo, v_hi = 18, 90
+    v_lo, v_hi = 18, 94
     for gv in (25, 40, 55, 70, 85):
         frac = (gv - v_lo) / float(v_hi - v_lo)
         vy = vel_y1 - 16 - frac * (vel_y1 - vel_y0 - 32)
@@ -453,23 +374,36 @@ def draw_variant_base(
     draw.text((x0 + 10, vel_y0 + 14), "Note Velocity (gray = baseline)", font=fonts["mono_sm"], fill=TEXT_MUTED, anchor="lm")
 
     draw.text((x0 - 10, (ped_y0 + ped_y1) // 2), "CC64", font=fonts["mono_sm"], fill=TEXT_MUTED, anchor="rm")
-    pedal_down = False
+    cc_sorted = sorted(cc64, key=lambda x: x[0])
+    bot_y = ped_y1 - 6
+    full_h = bot_y - (ped_y0 + 6)
+    use_rect = len(cc_sorted) > 40
+    cur_val = 0
     seg_start = 0.0
-    for tc, val in cc64:
+    for tc, val in cc_sorted:
         if tc > t_max:
             break
-        if val >= 64 and not pedal_down:
-            pedal_down = True
-            seg_start = max(0.0, tc)
-        elif val < 64 and pedal_down:
-            pedal_down = False
-            sx0, sx1 = x_of(seg_start), x_of(tc)
-            if sx1 > sx0 + 2:
-                draw.rounded_rectangle([sx0, ped_y0 + 8, sx1, ped_y1 - 8], radius=4, fill=(24, 112, 62), outline=PEDAL_GREEN, width=1)
-    if pedal_down:
-        sx0, sx1 = x_of(seg_start), x_of(WIN_MUSIC_SEC + 0.3)
-        if sx1 > sx0 + 2:
-            draw.rounded_rectangle([sx0, ped_y0 + 8, sx1, ped_y1 - 8], radius=4, fill=(24, 112, 62), outline=PEDAL_GREEN, width=1)
+        tc_c = max(0.0, tc)
+        if cur_val >= 8 and tc_c > seg_start:
+            sx0, sx1 = x_of(seg_start), x_of(tc_c)
+            if sx1 > sx0 + 0.5:
+                seg_h = max(3, round(full_h * cur_val / 127.0))
+                sy0 = bot_y - seg_h
+                if use_rect:
+                    draw.rectangle([sx0, sy0, sx1, bot_y], fill=(24, 112, 62), outline=PEDAL_GREEN, width=1)
+                elif sx1 > sx0 + 2:
+                    draw.rounded_rectangle([sx0, sy0, sx1, bot_y], radius=4, fill=(24, 112, 62), outline=PEDAL_GREEN, width=1)
+        seg_start = tc_c
+        cur_val = int(val)
+    if cur_val >= 8 and seg_start < t_max:
+        sx0, sx1 = x_of(seg_start), x_of(t_max if use_rect else min(t_max, WIN_MUSIC_SEC + 0.3))
+        if sx1 > sx0 + 0.5:
+            seg_h = max(3, round(full_h * cur_val / 127.0))
+            sy0 = bot_y - seg_h
+            if use_rect:
+                draw.rectangle([sx0, sy0, sx1, bot_y], fill=(24, 112, 62), outline=PEDAL_GREEN, width=1)
+            elif sx1 > sx0 + 2:
+                draw.rounded_rectangle([sx0, sy0, sx1, bot_y], radius=4, fill=(24, 112, 62), outline=PEDAL_GREEN, width=1)
 
     for t_on, t_off, midi, vel, _, _ in win_notes:
         nx0 = x_of(t_on)
@@ -523,7 +457,23 @@ def main() -> None:
 
     clip_sec = max(18.8, max_win_end + 1.1)
     clips = [
-        apply_concert_hall_reverb(render_clip_audio(wn, cc64, sample_cache, clip_sec), sr=SR)
+        apply_master_limiter(
+            match_active_rms(
+                render_piano_audio(
+                    wn,
+                    cc64,
+                    SALAMANDER_DIR,
+                    clip_sec,
+                    sr=SR,
+                    reverb_wet=0.16,
+                    reverb_dry=0.96,
+                    tail_fade_s=0.65,
+                    sample_cache=sample_cache,
+                ),
+                target_rms=0.095,
+            ),
+            max_peak=0.88,
+        )
         for _, wn, _, cc64, _, _ in sliced
     ]
     print(f"Decoded {len(sample_cache)} unique Salamander stereo MP3 samples (clip_sec={clip_sec:.2f}s)")
@@ -539,16 +489,7 @@ def main() -> None:
     segments.append(outro)
     full = np.concatenate(segments, axis=0)
 
-    peak = float(np.max(np.abs(full)))
-    norm_scale = (0.96 / peak) if peak > 1e-6 else 1.0
-    tanh_denom = math.tanh(1.15)
-    probe = np.tanh(full * norm_scale * 1.15) / tanh_denom
-    final_gain = 0.88 / max(1e-6, float(np.max(np.abs(probe))))
-
-    def apply_chain(buf: np.ndarray) -> np.ndarray:
-        return (np.tanh(buf * norm_scale * 1.15) / tanh_denom) * final_gain
-
-    pcm16 = np.clip(apply_chain(full) * 32767.0, -32768, 32767).astype(np.int16)
+    pcm16 = np.clip(full * 32767.0, -32768, 32767).astype(np.int16)
     with wave.open(str(WAV_PATH), "wb") as wf:
         wf.setnchannels(2)
         wf.setsampwidth(2)
@@ -556,7 +497,7 @@ def main() -> None:
         wf.writeframes(pcm16.tobytes())
 
     for meta, clip in zip(VARIANTS, clips):
-        _save_mp3_from_f32(apply_chain(clip), meta["mp3_path"])
+        _save_mp3_from_f32(clip, meta["mp3_path"])
     print(f"Wrote temp WAV ({full.shape[0] / SR:.2f}s) and {len(clips)} standalone MP3s")
 
     fonts = make_fonts()

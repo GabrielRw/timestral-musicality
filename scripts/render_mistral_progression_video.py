@@ -7,7 +7,6 @@ Starts with Schumann Traumerei (pickup + bars 1 to 8) and continues with Satie G
 from __future__ import annotations
 
 import json
-import math
 import os
 import subprocess
 import wave
@@ -17,7 +16,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from piano_reverb import apply_concert_hall_reverb
+from piano_synth import apply_master_limiter, match_active_rms, render_piano_audio
 from sheet2midi.ingest.musicxml import load_musicxml
 from sheet2midi.midi.smf import parse_midi, verify_midi, write_midi
 from sheet2midi.realize.ornaments import (
@@ -78,8 +77,6 @@ STONE = (178, 165, 150)
 MISTRAL_AMBER = (255, 175, 0)
 MISTRAL_ORANGE = (250, 80, 15)
 
-SALAMANDER_LAYERS = [1, 4, 8, 12, 16]
-SALAMANDER_PITCHES = ["C", "", "", "Ds", "", "", "Fs", "", "", "A"]
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 STEP_META: list[dict[str, Any]] = [
@@ -110,8 +107,8 @@ STEP_META: list[dict[str, Any]] = [
         "pill": "3. + Timestral Concert",
         "title": "3. + Timestral 5M Concert Pianist",
         "trans_title": "3. + Timestral 5M Concert Pianist",
-        "trans_desc": "Adds ASAP concert pianist rubato, micro timing, and dual voice phrasing",
-        "short_desc": "ASAP rubato, dual voice phrasing (same CC64)",
+        "trans_desc": "Adds ASAP V2 rubato, dual voice phrasing, hand async, and half pedal",
+        "short_desc": "ASAP V2: half pedal, hand async, rubato",
         "accent": MISTRAL_ORANGE,
         "pedal_fill": (142, 48, 12),
         "pedal_outline": (255, 138, 36),
@@ -348,110 +345,6 @@ def build_pure_midi_variant(score: ScoreIR, fixed_bpm: float, out_midi_path: Pat
     }
 
 
-def salamander_sample(midi: int, velocity: int) -> tuple[str, float, float]:
-    root = max(21, min(108, 21 + round((midi - 21) / 3) * 3))
-    dynamic = max(0.01, min(1.0, velocity / 127.0))
-    layer = min(SALAMANDER_LAYERS, key=lambda c: abs(c / 16.0 - dynamic))
-    pitch = SALAMANDER_PITCHES[root % 12]
-    fname = f"{pitch}{root // 12 - 1}v{layer}.mp3"
-    rate = 2.0 ** ((midi - root) / 12.0)
-    gain = min(1.35, dynamic / (layer / 16.0))
-    return fname, rate, gain
-
-
-def decode_mp3_stereo(path: Path) -> np.ndarray:
-    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-ar", str(SR), "pipe:1"]
-    raw = subprocess.check_output(cmd)
-    return np.frombuffer(raw, dtype=np.float32).reshape(-1, 2)
-
-
-def pedal_release_time(cc64: list[list[float]], t_off: float, max_end: float) -> float:
-    if not cc64:
-        return t_off
-    down = False
-    for t_c, val in cc64:
-        if t_c <= t_off + 0.005:
-            down = val >= 64
-        else:
-            if not down:
-                return t_off
-            if val < 64:
-                return min(max_end, t_c)
-    return min(max_end, t_off + 2.5) if down else t_off
-
-
-def render_clip_audio(
-    notes: list[list[Any]],
-    cc64: list[list[float]],
-    sample_cache: dict[str, np.ndarray],
-    clip_sec: float,
-) -> np.ndarray:
-    n_samples = int(round(clip_sec * SR))
-    buf = np.zeros((n_samples, 2), dtype=np.float32)
-    max_end = clip_sec - 0.25
-
-    for t_on_raw, t_off_raw, midi, vel, _, _ in notes:
-        t_on = max(0.0, float(t_on_raw))
-        t_off = max(t_on + 0.06, float(t_off_raw))
-        sus_off = pedal_release_time(cc64, t_off, max_end)
-        dur = max(0.06, sus_off - t_on)
-        fname, rate, gain = salamander_sample(int(midi), int(vel))
-        if fname not in sample_cache:
-            sample_cache[fname] = decode_mp3_stereo(SALAMANDER_DIR / fname)
-        src = sample_cache[fname]
-
-        release_sec = 0.45 + max(0.0, (60.0 - float(midi)) / 39.0) * 0.28
-        total_sec = dur + release_sec
-        out_len = min(int(round(total_sec * SR)), n_samples - int(round(t_on * SR)))
-        if out_len <= 16:
-            continue
-
-        pos = np.arange(out_len, dtype=np.float32) * float(rate)
-        valid_len = int(np.searchsorted(pos, float(src.shape[0] - 1), side="left"))
-        if valid_len <= 16:
-            continue
-        pos = pos[:valid_len]
-        idx0 = pos.astype(np.int32)
-        frac = (pos - idx0)[:, None]
-        seg = src[idx0] * (1.0 - frac) + src[idx0 + 1] * frac
-
-        env = np.ones(valid_len, dtype=np.float32) * float(gain * 0.36)
-        atk_n = min(valid_len, max(1, int(round(0.002 * SR))))
-        env[:atk_n] *= np.linspace(0.0, 1.0, atk_n, dtype=np.float32)
-        rel_start_n = int(round(dur * SR))
-        if rel_start_n < valid_len:
-            rel_t = np.arange(valid_len - rel_start_n, dtype=np.float32) / float(SR)
-            env[rel_start_n:] *= np.exp(-5.0 * rel_t / float(release_sec))
-
-        start_n = int(round(t_on * SR))
-        buf[start_n:start_n + valid_len] += seg * env[:, None]
-
-    fade_n = int(round(0.85 * SR))
-    buf[-fade_n:] *= np.linspace(1.0, 0.0, fade_n, dtype=np.float32)[:, None]
-    return buf
-
-
-def match_active_rms(buf: np.ndarray, target_rms: float = 0.095) -> np.ndarray:
-    mono_abs = np.max(np.abs(buf), axis=1)
-    active = buf[mono_abs > 0.005]
-    if active.size == 0:
-        return buf
-    cur_rms = float(np.sqrt(np.mean(active.astype(np.float64) ** 2)))
-    if cur_rms < 1e-6:
-        return buf
-    scale = min(4.0, target_rms / cur_rms)
-    return buf * np.float32(scale)
-
-
-def apply_master_limiter(buf: np.ndarray) -> np.ndarray:
-    tanh_denom = math.tanh(1.15)
-    soft = np.tanh(buf * 1.15) / tanh_denom
-    peak = float(np.max(np.abs(soft)))
-    if peak > 0.88:
-        soft = soft * np.float32(0.88 / peak)
-    return soft.astype(np.float32)
-
-
 def slice_schumann(variant: dict[str, Any], base_notes: list[list[Any]]) -> tuple[list[list[Any]], list[list[float]], float]:
     idxs = [i for i, bn in enumerate(base_notes) if bn[0] < 31.65]
     last_on = float(variant["notes"][idxs[-1]][0]) if idxs else 31.54
@@ -500,6 +393,7 @@ def compute_stats(notes: list[list[Any]], v: dict[str, Any], mel_thresh: int) ->
         "bpm_min": v["bpm_min"],
         "bpm_max": v["bpm_max"],
         "cc64_count": v.get("cc64_count", len(v.get("cc64", []))),
+        "uniq_cc64": len(set(int(c[1]) for c in v.get("cc64", []))),
         "duration": v["duration"],
     }
 
@@ -528,7 +422,7 @@ def draw_main_intro(fonts: dict[str, ImageFont.FreeTypeFont], logo_img: Image.Im
 
     draw.text(
         (W // 2, 558),
-        "Identical Yamaha C5 Salamander piano and concert hall reverb (loudness matched)",
+        "Identical Yamaha C5 Salamander physical synth and concert hall reverb (loudness matched)",
         font=fonts["body"],
         fill=TEXT_MUTED,
         anchor="mm",
@@ -658,23 +552,35 @@ def draw_step_base(
     if not cc64:
         draw.text(((x0 + x1) // 2, (ped_y0 + ped_y1) // 2), "No sustain pedal (raw quantized score)", font=fonts["mono_sm"], fill=TEXT_MUTED, anchor="mm")
     else:
-        pedal_down = False
-        seg_start = 0.0
-        for tc, val in cc64:
+        y_bot = ped_y1 - 6
+        full_h = (ped_y1 - 6) - (ped_y0 + 6)
+        use_rect = len(cc64) > 40
+        cc64_sorted = sorted(cc64, key=lambda x: x[0])
+
+        def draw_pedal_seg(t_start: float, t_end: float, val_level: int) -> None:
+            if val_level < 8 or t_end <= t_start:
+                return
+            sx0 = x_of(t_start)
+            sx1 = x_of(t_end)
+            if sx1 <= sx0 + (0.2 if use_rect else 2.0):
+                return
+            depth_h = max(3, int(round(full_h * (min(127, val_level) / 127.0))))
+            y_top = y_bot - depth_h
+            if use_rect:
+                draw.rectangle([sx0, y_top, sx1, y_bot], fill=meta["pedal_fill"], outline=meta["pedal_outline"], width=1)
+            else:
+                draw.rounded_rectangle([sx0, y_top, sx1, y_bot], radius=4, fill=meta["pedal_fill"], outline=meta["pedal_outline"], width=1)
+
+        cur_t = 0.0
+        cur_val = 0
+        for tc, val in cc64_sorted:
             if tc > t_max:
                 break
-            if val >= 64 and not pedal_down:
-                pedal_down = True
-                seg_start = max(0.0, tc)
-            elif val < 64 and pedal_down:
-                pedal_down = False
-                sx0, sx1 = x_of(seg_start), x_of(tc)
-                if sx1 > sx0 + 2:
-                    draw.rounded_rectangle([sx0, ped_y0 + 8, sx1, ped_y1 - 8], radius=4, fill=meta["pedal_fill"], outline=meta["pedal_outline"], width=1)
-        if pedal_down:
-            sx0, sx1 = x_of(seg_start), x_of(win_span)
-            if sx1 > sx0 + 2:
-                draw.rounded_rectangle([sx0, ped_y0 + 8, sx1, ped_y1 - 8], radius=4, fill=meta["pedal_fill"], outline=meta["pedal_outline"], width=1)
+            tc_clamped = max(0.0, float(tc))
+            draw_pedal_seg(cur_t, tc_clamped, cur_val)
+            cur_t = tc_clamped
+            cur_val = int(val)
+        draw_pedal_seg(cur_t, win_span, cur_val)
 
     for t_on, t_off, midi, vel, _, _ in win_notes:
         nx0 = x_of(t_on)
@@ -736,7 +642,7 @@ def draw_outro(
     draw.text((248, 72), "3 Step Progression: Raw MIDI to Concert Pianist", font=fonts["h2"], fill=TEXT_FG, anchor="lm")
     draw.text(
         (248, 110),
-        "Schumann Traumerei (468 notes) and Satie Gymnopedie No. 1 (83 notes) · Same piano, reverb, loudness",
+        "Schumann Traumerei (468 notes) and Satie Gymnopedie No. 1 (83 notes) · Half pedal synth, same loudness",
         font=fonts["mono_sm"],
         fill=TEXT_MUTED,
         anchor="lm",
@@ -754,11 +660,11 @@ def draw_outro(
         ("Traumerei · Velocity (unique)", "64 flat (1)", f"{sch['rules']['vel_min']} to {sch['rules']['vel_max']} ({sch['rules']['uniq_vel']})", f"{sch['concert']['vel_min']} to {sch['concert']['vel_max']} ({sch['concert']['uniq_vel']})"),
         ("Traumerei · Melody vs Acc", "+0.0", f"{sch['rules']['hi_lo']:+.1f}", f"{sch['concert']['hi_lo']:+.1f}"),
         ("Traumerei · Tempo (BPM)", "64.0 fixed", f"{sch['rules']['bpm_min']:.1f} to {sch['rules']['bpm_max']:.1f}", f"{sch['concert']['bpm_min']:.1f} to {sch['concert']['bpm_max']:.1f}"),
-        ("Traumerei · Sustain CC64", "0 events", f"{sch['rules']['cc64_count']} events", f"{sch['concert']['cc64_count']} events (same)"),
+        ("Traumerei · Sustain CC64", "0 events", f"{sch['rules']['cc64_count']} binary", f"{sch['concert']['cc64_count']} cont. ({sch['concert']['uniq_cc64']} lv)"),
         ("Satie · Velocity (unique)", "64 flat (1)", f"{sat['rules']['vel_min']} to {sat['rules']['vel_max']} ({sat['rules']['uniq_vel']})", f"{sat['concert']['vel_min']} to {sat['concert']['vel_max']} ({sat['concert']['uniq_vel']})"),
         ("Satie · Melody vs Acc", "+0.0", f"{sat['rules']['hi_lo']:+.1f}", f"{sat['concert']['hi_lo']:+.1f}"),
         ("Satie · Tempo (BPM)", "74.0 fixed", f"{sat['rules']['bpm_min']:.1f} fixed", f"{sat['concert']['bpm_min']:.1f} to {sat['concert']['bpm_max']:.1f}"),
-        ("Satie · Sustain CC64", "0 events", f"{sat['rules']['cc64_count']} events", f"{sat['concert']['cc64_count']} events (same)"),
+        ("Satie · Sustain CC64", "0 events", f"{sat['rules']['cc64_count']} binary", f"{sat['concert']['cc64_count']} cont. ({sat['concert']['uniq_cc64']} lv)"),
     ]
     for idx, row in enumerate(rows):
         ry = 224 + idx * 42
@@ -864,10 +770,19 @@ def main() -> None:
     ]
     proc_clips: dict[str, np.ndarray] = {}
     for name, notes, cc64, csec in clip_specs:
-        raw = render_clip_audio(notes, cc64, sample_cache, csec)
-        wet = apply_concert_hall_reverb(raw, sr=SR)
-        matched = match_active_rms(wet, target_rms=0.095)
-        limited = apply_master_limiter(matched)
+        raw = render_piano_audio(
+            notes,
+            cc64,
+            SALAMANDER_DIR,
+            csec,
+            sr=SR,
+            reverb_wet=0.16,
+            reverb_dry=0.96,
+            tail_fade_s=0.65,
+            sample_cache=sample_cache,
+        )
+        matched = match_active_rms(raw, target_rms=0.095)
+        limited = apply_master_limiter(matched, max_peak=0.88)
         rms_all = float(np.sqrt(np.mean(limited.astype(np.float64) ** 2)))
         peak_all = float(np.max(np.abs(limited)))
         print(f"  Audio {name:11s}: rms={rms_all:.4f}, peak={peak_all:.4f}")
