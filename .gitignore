@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+.venv*/
+dist/
+build/
+
+# OS
+.DS_Store
+
+# Raw reference audio and large scratch renders (keep small demo MP3/MP4 files)
+local_audio/
+*.wav
+*.flac
+uploaded_media*
+
+# Logs
+*.log

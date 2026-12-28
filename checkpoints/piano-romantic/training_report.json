@@ -1,0 +1,48 @@
+{
+  "base_model": "mistralai/Timestral-5M",
+  "checkpoint_dir": "checkpoints/piano-romantic",
+  "device": "cpu",
+  "epochs_requested": 8,
+  "epochs_run": 5,
+  "best_epoch": 2,
+  "context_noise": 0.03,
+  "warmup_epochs": 1,
+  "patience": 3,
+  "train_windows": 2460,
+  "val_windows": 708,
+  "initial_val_loss": 0.06462,
+  "best_val_loss": 0.04753,
+  "final_train_loss": 0.04111,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.05045,
+      "val_loss": 0.04883,
+      "lr": 7.5e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.04696,
+      "val_loss": 0.04753,
+      "lr": 0.00015
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.04456,
+      "val_loss": 0.04861,
+      "lr": 0.0001429
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.04279,
+      "val_loss": 0.04809,
+      "lr": 0.0001232
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.04111,
+      "val_loss": 0.04911,
+      "lr": 9.46e-05
+    }
+  ]
+}

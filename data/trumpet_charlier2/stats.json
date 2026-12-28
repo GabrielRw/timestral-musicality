@@ -1,0 +1,66 @@
+{
+  "n_steps": 451,
+  "bar17_quarter": 48.0,
+  "split_step": 96,
+  "matched_notes": 375,
+  "total_notes": 420,
+  "global_scale": 0.9667,
+  "piece_rms_med_db": -26.46,
+  "channels": {
+    "log_ioi_ratio": {
+      "train_mean": 0.0019,
+      "train_min": -0.16,
+      "train_max": 0.16,
+      "train_std": 0.1145,
+      "val_mean": 0.0935,
+      "val_min": -0.1028,
+      "val_max": 0.16,
+      "val_std": 0.0729,
+      "nan_count": 0
+    },
+    "onset_micro_offset": {
+      "train_mean": -0.001,
+      "train_min": -0.05,
+      "train_max": 0.05,
+      "train_std": 0.0254,
+      "val_mean": -0.0005,
+      "val_min": -0.05,
+      "val_max": 0.05,
+      "val_std": 0.021,
+      "nan_count": 0
+    },
+    "velocity_residual": {
+      "train_mean": -0.2548,
+      "train_min": -1.0,
+      "train_max": 1.0,
+      "train_std": 0.5682,
+      "val_mean": -0.2384,
+      "val_min": -1.0,
+      "val_max": 0.9818,
+      "val_std": 0.5017,
+      "nan_count": 0
+    },
+    "articulation_ratio": {
+      "train_mean": 0.0524,
+      "train_min": -0.25,
+      "train_max": 0.25,
+      "train_std": 0.1632,
+      "val_mean": 0.1724,
+      "val_min": -0.0649,
+      "val_max": 0.25,
+      "val_std": 0.0805,
+      "nan_count": 0
+    },
+    "cc11_envelope_residual": {
+      "train_mean": -0.5191,
+      "train_min": -1.0,
+      "train_max": 0.9738,
+      "train_std": 0.4723,
+      "val_mean": -0.6105,
+      "val_min": -1.0,
+      "val_max": 0.5472,
+      "val_std": 0.4373,
+      "nan_count": 0
+    }
+  }
+}

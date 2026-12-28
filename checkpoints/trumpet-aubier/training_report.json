@@ -1,0 +1,58 @@
+{
+  "base_model": "checkpoints/piano-romantic",
+  "checkpoint_dir": "checkpoints/trumpet-aubier",
+  "device": "cpu",
+  "trainable_params": 1936512,
+  "total_params": 5208960,
+  "epochs_requested": 14,
+  "epochs_run": 6,
+  "best_epoch": 2,
+  "lr": 4e-05,
+  "weight_decay": 0.05,
+  "context_noise": 0.06,
+  "warmup_epochs": 2,
+  "patience": 4,
+  "train_windows": 148,
+  "val_windows": 6,
+  "initial_val_loss": 0.1606,
+  "best_val_loss": 0.16007,
+  "final_train_loss": 0.18872,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.19665,
+      "val_loss": 0.16032,
+      "lr": 1.33e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.19707,
+      "val_loss": 0.16007,
+      "lr": 2.67e-05
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.19413,
+      "val_loss": 0.16028,
+      "lr": 4e-05
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.19245,
+      "val_loss": 0.16047,
+      "lr": 3.94e-05
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.18984,
+      "val_loss": 0.16101,
+      "lr": 3.75e-05
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.18872,
+      "val_loss": 0.16159,
+      "lr": 3.44e-05
+    }
+  ]
+}

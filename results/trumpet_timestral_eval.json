@@ -1,0 +1,331 @@
+{
+  "split": {
+    "n_steps": 451,
+    "bar17_quarter": 48.0,
+    "split_step": 96,
+    "matched_notes": 375,
+    "total_notes": 420,
+    "global_scale": 0.9667,
+    "piece_rms_med_db": -26.46,
+    "channels": {
+      "log_ioi_ratio": {
+        "train_mean": 0.0019,
+        "train_min": -0.16,
+        "train_max": 0.16,
+        "train_std": 0.1145,
+        "val_mean": 0.0935,
+        "val_min": -0.1028,
+        "val_max": 0.16,
+        "val_std": 0.0729,
+        "nan_count": 0
+      },
+      "onset_micro_offset": {
+        "train_mean": -0.001,
+        "train_min": -0.05,
+        "train_max": 0.05,
+        "train_std": 0.0254,
+        "val_mean": -0.0005,
+        "val_min": -0.05,
+        "val_max": 0.05,
+        "val_std": 0.021,
+        "nan_count": 0
+      },
+      "velocity_residual": {
+        "train_mean": -0.2548,
+        "train_min": -1.0,
+        "train_max": 1.0,
+        "train_std": 0.5682,
+        "val_mean": -0.2384,
+        "val_min": -1.0,
+        "val_max": 0.9818,
+        "val_std": 0.5017,
+        "nan_count": 0
+      },
+      "articulation_ratio": {
+        "train_mean": 0.0524,
+        "train_min": -0.25,
+        "train_max": 0.25,
+        "train_std": 0.1632,
+        "val_mean": 0.1724,
+        "val_min": -0.0649,
+        "val_max": 0.25,
+        "val_std": 0.0805,
+        "nan_count": 0
+      },
+      "cc11_envelope_residual": {
+        "train_mean": -0.5191,
+        "train_min": -1.0,
+        "train_max": 0.9738,
+        "train_std": 0.4723,
+        "val_mean": -0.6105,
+        "val_min": -1.0,
+        "val_max": 0.5472,
+        "val_std": 0.4373,
+        "nan_count": 0
+      }
+    }
+  },
+  "training": {
+    "base_model": "checkpoints/piano-romantic",
+    "checkpoint_dir": "checkpoints/trumpet-aubier",
+    "device": "cpu",
+    "trainable_params": 1936512,
+    "total_params": 5208960,
+    "epochs_requested": 14,
+    "epochs_run": 6,
+    "best_epoch": 2,
+    "lr": 4e-05,
+    "weight_decay": 0.05,
+    "context_noise": 0.06,
+    "warmup_epochs": 2,
+    "patience": 4,
+    "train_windows": 148,
+    "val_windows": 6,
+    "initial_val_loss": 0.1606,
+    "best_val_loss": 0.16007,
+    "final_train_loss": 0.18872,
+    "history": [
+      {
+        "epoch": 1,
+        "train_loss": 0.19665,
+        "val_loss": 0.16032,
+        "lr": 1.33e-05
+      },
+      {
+        "epoch": 2,
+        "train_loss": 0.19707,
+        "val_loss": 0.16007,
+        "lr": 2.67e-05
+      },
+      {
+        "epoch": 3,
+        "train_loss": 0.19413,
+        "val_loss": 0.16028,
+        "lr": 4e-05
+      },
+      {
+        "epoch": 4,
+        "train_loss": 0.19245,
+        "val_loss": 0.16047,
+        "lr": 3.94e-05
+      },
+      {
+        "epoch": 5,
+        "train_loss": 0.18984,
+        "val_loss": 0.16101,
+        "lr": 3.75e-05
+      },
+      {
+        "epoch": 6,
+        "train_loss": 0.18872,
+        "val_loss": 0.16159,
+        "lr": 3.44e-05
+      }
+    ]
+  },
+  "window_val": {
+    "zeroshot_5m": {
+      "model": "mistralai/Timestral-5M",
+      "val_windows": 6,
+      "balanced_pinball_loss": 0.10509,
+      "raw_pinball_loss": 0.06432,
+      "pinball_loss": 0.06432,
+      "q10_q90_coverage": 0.9181,
+      "channels": {
+        "log_ioi_ratio": {
+          "mae": 0.04094,
+          "pearson_r": 0.5065,
+          "samples": 144
+        },
+        "onset_micro_offset": {
+          "mae": 0.00909,
+          "pearson_r": 0.112,
+          "samples": 144
+        },
+        "velocity_residual": {
+          "mae": 0.40376,
+          "pearson_r": 0.161,
+          "samples": 144
+        },
+        "articulation_ratio": {
+          "mae": 0.04401,
+          "pearson_r": 0.5517,
+          "samples": 144
+        },
+        "cc11_envelope_residual": {
+          "mae": 0.3981,
+          "pearson_r": 0.0135,
+          "samples": 144
+        }
+      }
+    },
+    "piano_ft": {
+      "model": "checkpoints/piano-romantic",
+      "val_windows": 6,
+      "balanced_pinball_loss": 0.11096,
+      "raw_pinball_loss": 0.06704,
+      "pinball_loss": 0.06704,
+      "q10_q90_coverage": 0.8542,
+      "channels": {
+        "log_ioi_ratio": {
+          "mae": 0.04851,
+          "pearson_r": 0.4548,
+          "samples": 144
+        },
+        "onset_micro_offset": {
+          "mae": 0.00967,
+          "pearson_r": 0.1735,
+          "samples": 144
+        },
+        "velocity_residual": {
+          "mae": 0.448,
+          "pearson_r": 0.1071,
+          "samples": 144
+        },
+        "articulation_ratio": {
+          "mae": 0.05187,
+          "pearson_r": 0.4677,
+          "samples": 144
+        },
+        "cc11_envelope_residual": {
+          "mae": 0.41598,
+          "pearson_r": 0.0603,
+          "samples": 144
+        }
+      }
+    },
+    "trumpet_ft": {
+      "model": "checkpoints/trumpet-aubier",
+      "val_windows": 6,
+      "balanced_pinball_loss": 0.11045,
+      "raw_pinball_loss": 0.06625,
+      "pinball_loss": 0.06625,
+      "q10_q90_coverage": 0.8639,
+      "channels": {
+        "log_ioi_ratio": {
+          "mae": 0.04921,
+          "pearson_r": 0.451,
+          "samples": 144
+        },
+        "onset_micro_offset": {
+          "mae": 0.0096,
+          "pearson_r": 0.1761,
+          "samples": 144
+        },
+        "velocity_residual": {
+          "mae": 0.43969,
+          "pearson_r": 0.1072,
+          "samples": 144
+        },
+        "articulation_ratio": {
+          "mae": 0.05283,
+          "pearson_r": 0.4604,
+          "samples": 144
+        },
+        "cc11_envelope_residual": {
+          "mae": 0.41306,
+          "pearson_r": 0.0565,
+          "samples": 144
+        }
+      }
+    }
+  },
+  "rolling_bars1_16": {
+    "zeroshot_5m": {
+      "log_ioi_ratio": {
+        "mae": 0.10636,
+        "pearson_r": 0.3017,
+        "pred_std": 0.021,
+        "tgt_std": 0.0729
+      },
+      "onset_micro_offset": {
+        "mae": 0.01312,
+        "pearson_r": 0.1397,
+        "pred_std": 0.0039,
+        "tgt_std": 0.021
+      },
+      "velocity_residual": {
+        "mae": 0.64174,
+        "pearson_r": 0.0305,
+        "pred_std": 0.1218,
+        "tgt_std": 0.5017
+      },
+      "articulation_ratio": {
+        "mae": 0.07787,
+        "pearson_r": -0.1784,
+        "pred_std": 0.0158,
+        "tgt_std": 0.0805
+      },
+      "cc11_envelope_residual": {
+        "mae": 1.01951,
+        "pearson_r": 0.0448,
+        "pred_std": 0.1257,
+        "tgt_std": 0.4373
+      }
+    },
+    "piano_ft": {
+      "log_ioi_ratio": {
+        "mae": 0.10711,
+        "pearson_r": 0.2821,
+        "pred_std": 0.0221,
+        "tgt_std": 0.0729
+      },
+      "onset_micro_offset": {
+        "mae": 0.01261,
+        "pearson_r": 0.1081,
+        "pred_std": 0.0033,
+        "tgt_std": 0.021
+      },
+      "velocity_residual": {
+        "mae": 0.63825,
+        "pearson_r": 0.1441,
+        "pred_std": 0.12,
+        "tgt_std": 0.5017
+      },
+      "articulation_ratio": {
+        "mae": 0.07601,
+        "pearson_r": -0.1452,
+        "pred_std": 0.0142,
+        "tgt_std": 0.0805
+      },
+      "cc11_envelope_residual": {
+        "mae": 1.01754,
+        "pearson_r": 0.257,
+        "pred_std": 0.1158,
+        "tgt_std": 0.4373
+      }
+    },
+    "trumpet_ft": {
+      "log_ioi_ratio": {
+        "mae": 0.10712,
+        "pearson_r": 0.2847,
+        "pred_std": 0.0219,
+        "tgt_std": 0.0729
+      },
+      "onset_micro_offset": {
+        "mae": 0.01262,
+        "pearson_r": 0.1062,
+        "pred_std": 0.0033,
+        "tgt_std": 0.021
+      },
+      "velocity_residual": {
+        "mae": 0.63653,
+        "pearson_r": 0.139,
+        "pred_std": 0.1195,
+        "tgt_std": 0.5017
+      },
+      "articulation_ratio": {
+        "mae": 0.07603,
+        "pearson_r": -0.147,
+        "pred_std": 0.0142,
+        "tgt_std": 0.0805
+      },
+      "cc11_envelope_residual": {
+        "mae": 1.01626,
+        "pearson_r": 0.2547,
+        "pred_std": 0.1154,
+        "tgt_std": 0.4373
+      }
+    }
+  }
+}

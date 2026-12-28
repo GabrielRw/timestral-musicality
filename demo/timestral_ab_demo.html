@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-2 space-y-2.5 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <div class="inline-flex rounded-md border border-[var(--card-border)] p-0.5 gap-0.5" role="group" aria-label="Score">
+          <button id="btn-trumpet" type="button" class="px-2 py-1 rounded text-xs font-medium cursor-pointer transition-colors">Trumpet</button>
+          <button id="btn-piano" type="button" class="px-2 py-1 rounded text-xs font-medium cursor-pointer transition-colors">Piano</button>
+        </div>
+        <div class="inline-flex rounded-md border border-[var(--card-border)] p-0.5 gap-0.5 overflow-x-auto whitespace-nowrap" role="group" aria-label="Variant">
+          <button id="btn-baseline" type="button" class="px-2 py-1 rounded text-xs font-medium cursor-pointer transition-colors">Without Timestral</button>
+          <button id="btn-q50" type="button" class="px-2 py-1 rounded text-xs font-medium cursor-pointer transition-colors">Timestral 5M median</button>
+          <button id="btn-q90" type="button" class="px-2 py-1 rounded text-xs font-medium cursor-pointer transition-colors">Timestral 5M q 0.9</button>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-play" type="button" class="px-3 py-1 rounded-md text-xs font-semibold cursor-pointer bg-[var(--primary)] text-[var(--primary-foreground)] transition-opacity hover:opacity-90">Play</button>
+        <span id="time-readout" class="font-mono tabular-nums text-[var(--muted-foreground)]">0.0s / 14.9s</span>
+      </div>
+    </div>
+
+    <div class="w-full">
+      <canvas id="viz" class="w-full h-[196px] block cursor-pointer rounded-md border border-[var(--card-border)]"></canvas>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs pt-1">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--muted-foreground)]">
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" id="swatch-base"></span>Baseline velocity</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" id="swatch-cur"></span>Active velocity</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 inline-block" id="swatch-cc"></span>CC11 curve</span>
+      </div>
+      <div id="stats-readout" class="font-mono tabular-nums text-[var(--foreground)]"></div>
+    </div>
+  </div>
+
+  <script>
+    const DATA = {"trumpet":{"kind":"brass","title":"Expressive Trumpet Study","variants":{"baseline":{"duration":14.895,"total_notes":51,"uniq_vel":14,"vel_min":53,"vel_max":127,"cc11_count":61,"max_dt_ms":0.0,"notes":[[0.0,0.5718,63,55],[0.5556,0.5903,65,53],[0.5903,1.0747,67,58],[1.1111,1.25,68,77],[1.3889,1.5278,70,82],[1.6667,1.7442,74,84],[1.7361,1.8137,72,77],[1.8056,1.8831,70,77],[1.875,2.1528,72,77],[2.2222,2.3229,70,94],[2.3148,2.4155,72,86],[2.4074,2.5081,70,86],[2.5,2.6007,72,86],[2.5926,2.6933,70,86],[2.6852,2.7859,72,86],[2.7778,2.8785,70,86],[2.8704,2.9711,72,86],[2.963,3.0637,70,86],[3.0556,3.1563,72,86],[3.1481,3.2488,70,86],[3.2407,3.3333,72,86],[3.3333,4.3669,75,94],[4.4444,5.0162,63,55],[5.0,5.0347,65,53],[5.0347,5.5191,67,58],[5.5556,5.6944,68,77],[5.8333,5.9722,70,82],[6.1111,6.1887,74,84],[6.1806,6.2581,72,77],[6.25,6.3275,70,77],[6.3194,6.5972,72,77],[6.6667,6.7674,70,94],[6.7593,6.86,72,86],[6.8519,6.9525,70,86],[6.9444,7.0451,72,86],[7.037,7.1377,70,86],[7.1296,7.2303,72,86],[7.2222,7.3229,70,86],[7.3148,7.4155,72,86],[7.4074,7.5081,70,86],[7.5,7.6007,72,86],[7.5926,7.6933,70,86],[7.6852,7.7778,72,86],[7.7778,9.8976,75,94],[10.0747,10.6933,72,125],[10.7414,10.8102,69,80],[10.8,10.8688,67,74],[10.8586,11.4692,69,74],[11.4692,12.041,65,127],[12.0248,12.5416,69,104],[12.5804,14.7336,77,108]],"ccs":[[0.0,1,55],[0.0,11,55],[0.0,68,127],[0.1389,1,58],[0.1389,11,58],[0.2778,1,60],[0.2778,11,60],[0.3472,1,62],[0.3472,11,62],[0.4861,1,64],[0.4861,11,64],[0.5556,1,66],[0.5556,11,66],[0.6597,1,68],[0.6597,11,68],[0.7986,1,70],[0.7986,11,70],[0.8681,1,72],[0.8681,11,72],[1.0069,1,74],[1.0069,11,74],[1.0764,1,76],[1.0764,11,76],[1.1111,68,0],[1.1806,1,78],[1.1806,11,78],[1.3194,1,81],[1.3194,11,81],[1.5278,1,85],[1.5278,11,85],[1.6667,1,87],[1.6667,11,87],[1.7361,1,89],[1.7361,11,89],[1.875,1,91],[1.875,11,91],[1.9444,1,93],[1.9444,11,93],[2.0833,1,95],[2.0833,11,95],[2.1528,1,97],[2.1528,11,97],[2.5,1,55],[2.5,11,55],[3.3333,1,98],[3.3333,11,98],[4.4444,1,55],[4.4444,11,55],[4.4444,68,127],[4.5833,1,58],[4.5833,11,58],[4.7222,1,60],[4.7222,11,60],[4.7917,1,62],[4.7917,11,62],[4.9306,1,64],[4.9306,11,64],[5.0,1,66],[5.0,11,66],[5.1042,1,68],[5.1042,11,68],[5.2431,1,70],[5.2431,11,70],[5.3125,1,72],[5.3125,11,72],[5.4514,1,74],[5.4514,11,74],[5.5208,1,76],[5.5208,11,76],[5.5556,68,0],[5.625,1,78],[5.625,11,78],[5.7639,1,81],[5.7639,11,81],[5.9722,1,85],[5.9722,11,85],[6.1111,1,87],[6.1111,11,87],[6.1806,1,89],[6.1806,11,89],[6.3194,1,91],[6.3194,11,91],[6.3889,1,93],[6.3889,11,93],[6.5278,1,95],[6.5278,11,95],[6.5972,1,97],[6.5972,11,97],[6.9444,1,55],[6.9444,11,55],[7.7778,1,98],[7.7778,11,98],[10.0747,1,55],[10.0747,11,55],[10.1554,1,58],[10.1554,11,58],[10.2362,1,62],[10.2362,11,62],[10.3186,1,66],[10.3186,11,66],[10.401,1,69],[10.401,11,69],[10.4852,1,73],[10.4852,11,73],[10.5694,1,76],[10.5694,11,76],[10.6554,1,80],[10.6554,11,80],[10.7414,1,84],[10.7414,11,84],[10.8293,1,87],[10.8293,11,87],[10.9172,1,91],[10.9172,11,91],[11.0071,1,95],[11.0071,11,95],[11.097,1,98],[11.097,11,98],[11.1889,1,102],[11.1889,11,102],[11.2809,1,105],[11.2809,11,105],[11.3751,1,109],[11.3751,11,109],[11.4692,1,113],[11.4692,11,113],[11.4692,68,127],[12.5804,68,0]]},"timestral_q50":{"duration":14.895,"total_notes":51,"uniq_vel":19,"vel_min":53,"vel_max":127,"cc11_count":61,"max_dt_ms":8.4,"notes":[[0.0006,0.5723,63,53],[0.5556,0.5903,65,53],[0.588,1.0723,67,60],[1.1134,1.2523,68,78],[1.3924,1.5313,70,83],[1.6667,1.7442,74,86],[1.7361,1.8137,72,79],[1.8056,1.8831,70,79],[1.875,2.1528,72,79],[2.2222,2.3229,70,96],[2.3148,2.4155,72,88],[2.4074,2.5081,70,88],[2.5,2.6007,72,88],[2.5926,2.6933,70,88],[2.6852,2.7859,72,88],[2.7778,2.8785,70,88],[2.8704,2.9711,72,88],[2.963,3.0637,70,88],[3.0556,3.1563,72,88],[3.1481,3.2488,70,88],[3.2407,3.3333,72,88],[3.338,4.3715,75,97],[4.4473,5.0191,63,56],[5.0,5.0347,65,53],[5.0359,5.5203,67,59],[5.5579,5.6968,68,78],[5.8362,5.9751,70,83],[6.1111,6.1887,74,85],[6.1806,6.2581,72,78],[6.25,6.3275,70,78],[6.3194,6.5972,72,78],[6.6667,6.7674,70,95],[6.7593,6.86,72,87],[6.8519,6.9525,70,87],[6.9444,7.0451,72,87],[7.037,7.1377,70,87],[7.1296,7.2303,72,87],[7.2222,7.3229,70,87],[7.3148,7.4155,72,87],[7.4074,7.5081,70,87],[7.5,7.6007,72,87],[7.5926,7.6933,70,87],[7.6852,7.7778,72,87],[7.7812,9.9015,75,96],[10.0787,10.6976,72,127],[10.7414,10.8102,69,81],[10.8,10.8688,67,75],[10.8586,11.4692,69,75],[11.4721,12.0439,65,127],[12.0271,12.5439,69,107],[12.5888,14.7421,77,111]],"ccs":[[0.0,1,55],[0.0,1,51],[0.0,11,55],[0.0,11,51],[0.0,68,127],[0.1389,1,56],[0.1389,11,56],[0.2778,1,60],[0.2778,11,60],[0.3472,1,62],[0.3472,11,62],[0.4861,1,65],[0.4861,11,65],[0.5556,1,68],[0.5556,11,68],[0.6597,1,70],[0.6597,11,70],[0.7986,1,72],[0.7986,11,72],[0.8681,1,74],[0.8681,11,74],[1.0764,1,77],[1.0764,11,77],[1.1111,68,0],[1.1806,1,79],[1.1806,11,79],[1.3194,1,82],[1.3194,11,82],[1.5278,1,86],[1.5278,11,86],[1.6667,1,89],[1.6667,11,89],[1.7361,1,91],[1.7361,11,91],[1.875,1,93],[1.875,11,93],[1.9444,1,95],[1.9444,11,95],[2.1528,1,98],[2.1528,11,98],[2.5,1,55],[2.5,11,55],[3.3333,1,101],[3.3333,11,101],[4.4444,1,55],[4.4444,11,55],[4.4444,68,127],[4.5833,1,58],[4.5833,11,58],[4.7222,1,60],[4.7222,11,60],[4.7917,1,62],[4.7917,11,62],[4.9306,1,65],[4.9306,11,65],[5.0,1,67],[5.0,11,67],[5.1042,1,69],[5.1042,11,69],[5.2431,1,71],[5.2431,11,71],[5.3125,1,73],[5.3125,11,73],[5.4514,1,75],[5.4514,11,75],[5.5208,1,77],[5.5208,11,77],[5.5556,68,0],[5.625,1,79],[5.625,11,79],[5.7639,1,82],[5.7639,11,82],[5.9722,1,86],[5.9722,11,86],[6.1111,1,88],[6.1111,11,88],[6.1806,1,90],[6.1806,11,90],[6.3194,1,92],[6.3194,11,92],[6.3889,1,94],[6.3889,11,94],[6.5278,1,96],[6.5278,11,96],[6.5972,1,98],[6.5972,11,98],[6.9444,1,55],[6.9444,11,55],[7.7778,1,100],[7.7778,11,100],[10.0747,1,57],[10.0747,11,57],[10.1554,1,59],[10.1554,11,59],[10.2362,1,63],[10.2362,11,63],[10.3186,1,67],[10.3186,11,67],[10.401,1,70],[10.401,11,70],[10.4852,1,74],[10.4852,11,74],[10.5694,1,77],[10.5694,11,77],[10.6554,1,81],[10.6554,11,81],[10.7414,1,85],[10.7414,11,85],[10.8293,1,88],[10.8293,11,88],[10.9172,1,92],[10.9172,11,92],[11.0071,1,96],[11.0071,11,96],[11.097,1,99],[11.097,11,99],[11.1889,1,103],[11.1889,11,103],[11.2809,1,106],[11.2809,11,106],[11.3751,1,110],[11.3751,11,110],[11.4692,1,113],[11.4692,11,113],[11.4692,68,127],[12.0248,1,115],[12.0248,11,115],[12.5804,68,0]]},"timestral_q90":{"duration":14.895,"total_notes":51,"uniq_vel":19,"vel_min":53,"vel_max":127,"cc11_count":61,"max_dt_ms":19.2,"notes":[[0.0006,0.5723,63,53],[0.5556,0.5903,65,53],[0.588,1.0723,67,60],[1.1134,1.2523,68,78],[1.3924,1.5313,70,83],[1.6667,1.7442,74,86],[1.7361,1.8137,72,79],[1.8056,1.8831,70,79],[1.875,2.1528,72,79],[2.2222,2.3229,70,96],[2.3148,2.4155,72,88],[2.4074,2.5081,70,88],[2.5,2.6007,72,88],[2.5926,2.6933,70,88],[2.6852,2.7859,72,88],[2.7778,2.8785,70,88],[2.8704,2.9711,72,88],[2.963,3.0637,70,88],[3.0556,3.1563,72,88],[3.1481,3.2488,70,88],[3.2407,3.3333,72,88],[3.338,4.3715,75,97],[4.4491,5.0208,63,58],[5.0,5.0347,65,53],[5.0388,5.5231,67,62],[5.5608,5.6997,68,81],[5.8391,5.978,70,86],[6.1111,6.1887,74,88],[6.1806,6.2581,72,81],[6.25,6.3275,70,81],[6.3194,6.5972,72,81],[6.6667,6.7674,70,97],[6.7593,6.86,72,89],[6.8519,6.9525,70,89],[6.9444,7.0451,72,89],[7.037,7.1377,70,89],[7.1296,7.2303,72,89],[7.2222,7.3229,70,89],[7.3148,7.4155,72,89],[7.4074,7.5081,70,89],[7.5,7.6007,72,89],[7.5926,7.6933,70,89],[7.6852,7.7778,72,89],[7.7853,9.906,75,99],[10.0834,10.7027,72,127],[10.7414,10.8102,69,84],[10.8,10.8688,67,77],[10.8586,11.4692,69,77],[11.4768,12.0485,65,127],[12.0323,12.5491,69,110],[12.5996,14.7529,77,115]],"ccs":[[0.0,1,55],[0.0,1,51],[0.0,11,55],[0.0,11,51],[0.0,68,127],[0.1389,1,56],[0.1389,11,56],[0.2778,1,60],[0.2778,11,60],[0.3472,1,62],[0.3472,11,62],[0.4861,1,65],[0.4861,11,65],[0.5556,1,68],[0.5556,11,68],[0.6597,1,70],[0.6597,11,70],[0.7986,1,72],[0.7986,11,72],[0.8681,1,74],[0.8681,11,74],[1.0764,1,77],[1.0764,11,77],[1.1111,68,0],[1.1806,1,79],[1.1806,11,79],[1.3194,1,82],[1.3194,11,82],[1.5278,1,86],[1.5278,11,86],[1.6667,1,89],[1.6667,11,89],[1.7361,1,91],[1.7361,11,91],[1.875,1,93],[1.875,11,93],[1.9444,1,95],[1.9444,11,95],[2.1528,1,98],[2.1528,11,98],[2.5,1,55],[2.5,11,55],[3.3333,1,101],[3.3333,11,101],[4.4444,1,56],[4.4444,11,56],[4.4444,68,127],[4.5833,1,59],[4.5833,11,59],[4.7222,1,61],[4.7222,11,61],[4.7917,1,64],[4.7917,11,64],[4.9306,1,66],[4.9306,11,66],[5.0,1,69],[5.0,11,69],[5.1042,1,71],[5.1042,11,71],[5.2431,1,73],[5.2431,11,73],[5.3125,1,75],[5.3125,11,75],[5.4514,1,77],[5.4514,11,77],[5.5208,1,79],[5.5208,11,79],[5.5556,68,0],[5.625,1,81],[5.625,11,81],[5.7639,1,84],[5.7639,11,84],[5.9722,1,88],[5.9722,11,88],[6.1111,1,90],[6.1111,11,90],[6.1806,1,92],[6.1806,11,92],[6.3194,1,94],[6.3194,11,94],[6.3889,1,96],[6.3889,11,96],[6.5278,1,98],[6.5278,11,98],[6.5972,1,100],[6.5972,11,100],[6.9444,1,57],[6.9444,11,57],[7.7778,1,101],[7.7778,11,101],[10.0747,1,59],[10.0747,11,59],[10.1554,1,62],[10.1554,11,62],[10.2362,1,66],[10.2362,11,66],[10.3186,1,70],[10.3186,11,70],[10.401,1,73],[10.401,11,73],[10.4852,1,77],[10.4852,11,77],[10.5694,1,80],[10.5694,11,80],[10.6554,1,84],[10.6554,11,84],[10.7414,1,88],[10.7414,11,88],[10.8293,1,91],[10.8293,11,91],[10.9172,1,94],[10.9172,11,94],[11.0071,1,98],[11.0071,11,98],[11.097,1,101],[11.097,11,101],[11.1889,1,105],[11.1889,11,105],[11.2809,1,108],[11.2809,11,108],[11.3751,1,112],[11.3751,11,112],[11.4692,1,116],[11.4692,11,116],[11.4692,68,127],[12.0248,1,118],[12.0248,11,118],[12.5804,68,0]]}}},"piano":{"kind":"piano","title":"Polyphonic Piano Fixture","variants":{"baseline":{"duration":12.2,"total_notes":28,"uniq_vel":6,"vel_min":68,"vel_max":108,"cc11_count":18,"max_dt_ms":0.0,"notes":[[0.0,1.14,48,80],[0.0,1.14,55,80],[0.0,0.0375,71,68],[0.0,0.6075,76,80],[0.0375,0.6075,72,80],[0.6,0.9,74,84],[1.2,2.34,53,80],[1.2,2.34,57,80],[1.2,2.34,76,87],[2.4,5.85,48,80],[2.4,5.85,52,80],[2.4,5.85,55,80],[2.4,3.54,79,108],[3.6,5.975,72,94],[6.1,7.24,48,80],[6.1,7.24,55,80],[6.1,6.1375,71,68],[6.1,6.7075,76,80],[6.1375,6.7075,72,80],[6.7,7.0,74,84],[7.3,8.44,53,80],[7.3,8.44,57,80],[7.3,8.44,76,87],[8.5,11.95,48,80],[8.5,11.95,52,80],[8.5,11.95,55,80],[8.5,9.64,79,108],[9.7,12.075,72,94]],"ccs":[[0.0,11,84],[0.0,11,84],[0.0,64,127],[0.3,11,86],[0.3375,11,86],[0.825,11,89],[1.2,11,91],[1.5,11,93],[1.8,11,95],[2.175,11,97],[6.1,11,84],[6.1,11,84],[6.1,64,127],[6.1,64,0],[6.4,11,86],[6.4375,11,86],[6.925,11,89],[7.3,11,91],[7.6,11,93],[7.9,11,95],[8.275,11,97],[12.2,64,0]]},"timestral_q50":{"duration":12.2,"total_notes":28,"uniq_vel":9,"vel_min":68,"vel_max":108,"cc11_count":28,"max_dt_ms":6.5,"notes":[[0.0,0.0375,71,68],[0.0013,1.1412,48,82],[0.0013,1.1412,55,82],[0.0013,0.6088,76,82],[0.0387,0.6088,72,82],[0.6019,0.9019,74,91],[1.205,2.345,53,82],[1.205,2.345,57,82],[1.205,2.345,76,89],[2.4025,5.8552,48,80],[2.4025,5.8552,52,80],[2.4025,5.8552,55,80],[2.4025,3.5425,79,108],[3.6065,5.9815,72,94],[6.1,6.1375,71,68],[6.1031,7.2431,48,80],[6.1031,7.2431,55,80],[6.1031,6.7106,76,80],[6.1406,6.7106,72,80],[6.7019,7.0019,74,85],[7.3025,8.4425,53,80],[7.3025,8.4425,57,80],[7.3025,8.4425,76,87],[8.5031,11.9565,48,80],[8.5031,11.9565,52,80],[8.5031,11.9565,55,80],[8.5031,9.6431,79,108],[9.7065,12.0815,72,94]],"ccs":[[0.0,11,84],[0.0,11,81],[0.0,11,81],[0.0,64,127],[0.0375,11,82],[0.3,11,88],[0.3375,11,88],[0.6,11,93],[1.2,11,91],[1.2,11,84],[1.8,11,93],[2.175,11,95],[2.4,11,96],[2.4,11,82],[3.6,11,96],[6.1,11,82],[6.1,11,82],[6.1,11,82],[6.1,64,127],[6.1,64,0],[6.4,11,85],[6.4375,11,85],[6.7,11,86],[6.925,11,88],[7.3,11,82],[7.6,11,91],[7.9,11,93],[8.275,11,95],[8.5,11,96],[8.5,11,82],[9.7,11,97],[12.2,64,0]]},"timestral_q90":{"duration":12.2,"total_notes":28,"uniq_vel":13,"vel_min":68,"vel_max":116,"cc11_count":29,"max_dt_ms":16.9,"notes":[[0.0,0.0375,71,68],[0.0013,1.1412,48,82],[0.0013,1.1412,55,82],[0.0013,0.6088,76,82],[0.0387,0.6088,72,82],[0.6019,0.9019,74,91],[1.205,2.345,53,82],[1.205,2.345,57,82],[1.205,2.345,76,89],[2.4025,5.8552,48,80],[2.4025,5.8552,52,80],[2.4025,5.8552,55,80],[2.4025,3.5425,79,108],[3.6143,5.9893,72,98],[6.1,6.1375,71,68],[6.1069,7.2469,48,86],[6.1069,7.2469,55,86],[6.1069,6.7144,76,86],[6.1444,6.7144,72,86],[6.7062,7.0062,74,91],[7.3069,8.4469,53,87],[7.3069,8.4469,57,87],[7.3069,8.4469,76,94],[8.5075,11.9656,48,88],[8.5075,11.9656,52,88],[8.5075,11.9656,55,88],[8.5075,9.6475,79,116],[9.7169,12.0919,72,102]],"ccs":[[0.0,11,84],[0.0,11,81],[0.0,11,81],[0.0,64,127],[0.0375,11,82],[0.3,11,88],[0.3375,11,88],[0.6,11,93],[1.2,11,91],[1.2,11,84],[1.8,11,93],[2.175,11,95],[2.4,11,96],[2.4,11,82],[3.6,11,98],[6.1,11,87],[6.1,11,87],[6.1,11,87],[6.1,64,127],[6.1,64,0],[6.4,11,90],[6.4375,11,90],[6.7,11,92],[6.925,11,94],[7.3,11,96],[7.3,11,89],[7.6,11,98],[7.9,11,100],[8.275,11,102],[8.5,11,103],[8.5,11,89],[9.7,11,105],[12.2,64,0]]}}}};
+
+    const state = {
+      scoreKey: 'trumpet',
+      variantKey: 'baseline',
+      playing: false,
+      playOffsetSec: 0,
+      audioStartTime: 0,
+      rafId: null,
+      audioCtx: null,
+      masterGain: null,
+      reverbNode: null,
+      activeNodes: [],
+      stopTimer: null,
+    };
+
+    const btnTrumpet = document.getElementById('btn-trumpet');
+    const btnPiano = document.getElementById('btn-piano');
+    const btnBase = document.getElementById('btn-baseline');
+    const btnQ50 = document.getElementById('btn-q50');
+    const btnQ90 = document.getElementById('btn-q90');
+    const btnPlay = document.getElementById('btn-play');
+    const timeReadout = document.getElementById('time-readout');
+    const statsReadout = document.getElementById('stats-readout');
+    const canvas = document.getElementById('viz');
+    const ctx = canvas.getContext('2d');
+
+    function cssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888888';
+    }
+
+    function midiToFreq(m) {
+      return 440 * Math.pow(2, (m - 69) / 12);
+    }
+
+    function dedupCC11(ccs) {
+      const map = new Map();
+      for (const [t, ctrl, val] of ccs) {
+        if (ctrl === 11) map.set(t, val);
+      }
+      return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
+    }
+
+    function createImpulse(audioCtx, duration = 1.4, decay = 2.8) {
+      const len = Math.floor(audioCtx.sampleRate * duration);
+      const buf = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+        }
+      }
+      return buf;
+    }
+
+    function ensureAudio() {
+      if (!state.audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        state.audioCtx = new AC();
+        state.masterGain = state.audioCtx.createGain();
+        state.masterGain.gain.value = 0.55;
+        state.reverbNode = state.audioCtx.createConvolver();
+        state.reverbNode.buffer = createImpulse(state.audioCtx);
+        const wet = state.audioCtx.createGain();
+        wet.gain.value = 0.2;
+        const dry = state.audioCtx.createGain();
+        dry.gain.value = 0.9;
+        state.masterGain.connect(dry);
+        state.masterGain.connect(state.reverbNode);
+        state.reverbNode.connect(wet);
+        dry.connect(state.audioCtx.destination);
+        wet.connect(state.audioCtx.destination);
+      }
+      if (state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume();
+      }
+    }
+
+    function stopAudioNodes() {
+      if (state.stopTimer) {
+        clearTimeout(state.stopTimer);
+        state.stopTimer = null;
+      }
+      for (const n of state.activeNodes) {
+        try { n.stop(); } catch (_) {}
+        try { n.disconnect(); } catch (_) {}
+      }
+      state.activeNodes = [];
+    }
+
+    function cc11ValueAt(cc11, t) {
+      let val = 80;
+      for (let i = 0; i < cc11.length; i++) {
+        if (cc11[i][0] <= t) val = cc11[i][1];
+        else break;
+      }
+      return val;
+    }
+
+    function pedalReleaseMap(ccs, totalDur) {
+      const pedals = ccs.filter(c => c[1] === 64).sort((a, b) => a[0] - b[0]);
+      const upTimes = pedals.filter(c => c[2] < 64).map(c => c[0]);
+      return function extendedEnd(tOff) {
+        let down = false;
+        for (const [pt, , val] of pedals) {
+          if (pt <= tOff) down = val >= 64;
+          else break;
+        }
+        if (!down) return tOff;
+        const nextUp = upTimes.find(ut => ut > tOff);
+        return Math.min(totalDur, nextUp !== undefined ? nextUp : tOff + 1.2);
+      };
+    }
+
+    function schedulePlayback(offsetSec) {
+      ensureAudio();
+      stopAudioNodes();
+      const score = DATA[state.scoreKey];
+      const variant = score.variants[state.variantKey];
+      const ac = state.audioCtx;
+      const now = ac.currentTime + 0.03;
+      state.audioStartTime = now - offsetSec;
+      const cc11 = dedupCC11(variant.ccs);
+      const extendPianoEnd = pedalReleaseMap(variant.ccs, variant.duration);
+
+      if (score.kind === 'brass') {
+        const exprGain = ac.createGain();
+        const initExpr = Math.max(0.25, cc11ValueAt(cc11, offsetSec) / 127);
+        exprGain.gain.setValueAtTime(initExpr, now);
+        for (const [ct, cval] of cc11) {
+          if (ct > offsetSec) {
+            exprGain.gain.linearRampToValueAtTime(Math.max(0.25, cval / 127), now + (ct - offsetSec));
+          }
+        }
+        exprGain.connect(state.masterGain);
+        state.activeNodes.push(exprGain);
+
+        for (const [tOn, tOff, midi, vel] of variant.notes) {
+          if (tOff <= offsetSec + 0.01) continue;
+          const sTime = now + Math.max(0, tOn - offsetSec);
+          const eTime = now + Math.max(0.03, tOff - offsetSec);
+          const dur = Math.max(0.03, eTime - sTime);
+          const freq = midiToFreq(midi);
+          const vNorm = Math.max(0.08, vel / 127);
+
+          const osc1 = ac.createOscillator();
+          osc1.type = 'sawtooth';
+          osc1.frequency.setValueAtTime(freq, sTime);
+          const osc2 = ac.createOscillator();
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(freq, sTime);
+          osc2.detune.setValueAtTime(3.5, sTime);
+
+          const mix = ac.createGain();
+          mix.gain.value = 0.24;
+          osc1.connect(mix);
+          osc2.connect(mix);
+
+          const filt = ac.createBiquadFilter();
+          filt.type = 'lowpass';
+          const peakCut = 650 + vNorm * 2800;
+          filt.frequency.setValueAtTime(380 + vNorm * 900, sTime);
+          filt.frequency.linearRampToValueAtTime(peakCut, sTime + Math.min(0.08, dur * 0.35));
+          filt.frequency.exponentialRampToValueAtTime(Math.max(380, peakCut * 0.72), eTime);
+          filt.Q.value = 1.6;
+
+          const env = ac.createGain();
+          env.gain.setValueAtTime(0.0001, sTime);
+          env.gain.linearRampToValueAtTime(vNorm * 0.55, sTime + Math.min(0.032, dur * 0.25));
+          env.gain.exponentialRampToValueAtTime(Math.max(0.001, vNorm * 0.42), eTime);
+          env.gain.linearRampToValueAtTime(0.0001, eTime + 0.045);
+
+          if (dur > 0.38) {
+            const lfo = ac.createOscillator();
+            const lfoGain = ac.createGain();
+            lfo.frequency.value = 5.2;
+            lfoGain.gain.setValueAtTime(0, sTime);
+            lfoGain.gain.linearRampToValueAtTime(0, sTime + 0.16);
+            lfoGain.gain.linearRampToValueAtTime(7, sTime + Math.min(0.45, dur * 0.8));
+            lfo.connect(lfoGain);
+            lfoGain.connect(osc1.detune);
+            lfoGain.connect(osc2.detune);
+            lfo.start(sTime);
+            lfo.stop(eTime + 0.05);
+            state.activeNodes.push(lfo);
+          }
+
+          mix.connect(filt);
+          filt.connect(env);
+          env.connect(exprGain);
+          osc1.start(sTime);
+          osc2.start(sTime);
+          osc1.stop(eTime + 0.055);
+          osc2.stop(eTime + 0.055);
+          state.activeNodes.push(osc1, osc2);
+        }
+      } else {
+        for (const [tOn, tOff, midi, vel] of variant.notes) {
+          const effEnd = extendPianoEnd(tOff);
+          if (effEnd <= offsetSec + 0.01) continue;
+          const sTime = now + Math.max(0, tOn - offsetSec);
+          const eTime = now + Math.max(0.05, effEnd - offsetSec);
+          const dur = Math.max(0.05, eTime - sTime);
+          const freq = midiToFreq(midi);
+          const vNorm = Math.max(0.08, vel / 127);
+
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, sTime);
+          g.gain.linearRampToValueAtTime(vNorm * 0.32, sTime + 0.008);
+          g.gain.exponentialRampToValueAtTime(Math.max(0.0008, vNorm * 0.09), sTime + Math.min(dur, 1.8));
+          g.gain.linearRampToValueAtTime(0.0001, eTime + 0.09);
+
+          const filt = ac.createBiquadFilter();
+          filt.type = 'lowpass';
+          filt.frequency.setValueAtTime(520 + vNorm * 3200, sTime);
+          filt.frequency.exponentialRampToValueAtTime(340 + vNorm * 680, sTime + Math.min(dur, 1.2));
+
+          const osc1 = ac.createOscillator();
+          osc1.type = 'triangle';
+          osc1.frequency.setValueAtTime(freq, sTime);
+          const osc2 = ac.createOscillator();
+          osc2.type = 'sine';
+          osc2.frequency.setValueAtTime(freq * 2, sTime);
+          const g2 = ac.createGain();
+          g2.gain.value = 0.25 * vNorm;
+          const osc3 = ac.createOscillator();
+          osc3.type = 'sine';
+          osc3.frequency.setValueAtTime(freq * 3, sTime);
+          const g3 = ac.createGain();
+          g3.gain.value = 0.09 * vNorm;
+
+          osc1.connect(filt);
+          osc2.connect(g2);
+          g2.connect(filt);
+          osc3.connect(g3);
+          g3.connect(filt);
+          filt.connect(g);
+          g.connect(state.masterGain);
+
+          osc1.start(sTime);
+          osc2.start(sTime);
+          osc3.start(sTime);
+          osc1.stop(eTime + 0.11);
+          osc2.stop(eTime + 0.11);
+          osc3.stop(eTime + 0.11);
+          state.activeNodes.push(osc1, osc2, osc3);
+        }
+      }
+
+      const remainingMs = Math.max(50, (variant.duration - offsetSec + 0.25) * 1000);
+      state.stopTimer = setTimeout(() => {
+        stopPlayback(true);
+      }, remainingMs);
+    }
+
+    function currentPlaySec() {
+      if (!state.playing || !state.audioCtx) return state.playOffsetSec;
+      const dur = DATA[state.scoreKey].variants[state.variantKey].duration;
+      return Math.max(0, Math.min(dur, state.audioCtx.currentTime - state.audioStartTime));
+    }
+
+    function startPlayback() {
+      const dur = DATA[state.scoreKey].variants[state.variantKey].duration;
+      if (state.playOffsetSec >= dur - 0.05) state.playOffsetSec = 0;
+      state.playing = true;
+      btnPlay.textContent = 'Stop';
+      schedulePlayback(state.playOffsetSec);
+      tick();
+    }
+
+    function stopPlayback(reset = false) {
+      if (state.rafId) {
+        cancelAnimationFrame(state.rafId);
+        state.rafId = null;
+      }
+      if (!reset) state.playOffsetSec = currentPlaySec();
+      else state.playOffsetSec = 0;
+      state.playing = false;
+      stopAudioNodes();
+      btnPlay.textContent = 'Play';
+      updateReadouts();
+      draw();
+    }
+
+    function tick() {
+      if (!state.playing) return;
+      state.playOffsetSec = currentPlaySec();
+      updateReadouts();
+      draw();
+      state.rafId = requestAnimationFrame(tick);
+    }
+
+    function updateButtons() {
+      const activeCls = ['bg-[var(--secondary)]', 'text-[var(--secondary-foreground)]'];
+      const idleCls = ['text-[var(--muted-foreground)]', 'hover:text-[var(--foreground)]'];
+      function setBtn(el, active) {
+        el.classList.remove(...activeCls, ...idleCls);
+        el.classList.add(...(active ? activeCls : idleCls));
+      }
+      setBtn(btnTrumpet, state.scoreKey === 'trumpet');
+      setBtn(btnPiano, state.scoreKey === 'piano');
+      setBtn(btnBase, state.variantKey === 'baseline');
+      setBtn(btnQ50, state.variantKey === 'timestral_q50');
+      setBtn(btnQ90, state.variantKey === 'timestral_q90');
+    }
+
+    function updateReadouts() {
+      const v = DATA[state.scoreKey].variants[state.variantKey];
+      timeReadout.textContent = `${state.playOffsetSec.toFixed(1)}s / ${v.duration.toFixed(1)}s`;
+      statsReadout.textContent = `${v.total_notes} notes · ${v.uniq_vel} vel levels (${v.vel_min}..${v.vel_max}) · ${v.cc11_count} CC11 · max dt ${v.max_dt_ms}ms`;
+    }
+
+    function draw() {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const w = rect.width;
+      const h = rect.height;
+      const padL = 34;
+      const padR = 12;
+      const padT = 14;
+      const padB = 22;
+      const pw = w - padL - padR;
+      const ph = h - padT - padB;
+
+      const fg = cssVar('--foreground');
+      const muted = cssVar('--muted-foreground');
+      const border = cssVar('--card-border');
+      const c1 = cssVar('--chart-1');
+      const c2 = cssVar('--chart-2');
+      const primary = cssVar('--primary');
+
+      document.getElementById('swatch-base').style.background = muted;
+      document.getElementById('swatch-cur').style.background = c1;
+      document.getElementById('swatch-cc').style.background = c2;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const score = DATA[state.scoreKey];
+      const base = score.variants.baseline;
+      const cur = score.variants[state.variantKey];
+      const dur = Math.max(base.duration, cur.duration);
+
+      const xOf = t => padL + (t / dur) * pw;
+      const yOf = val => padT + ph - (Math.max(0, Math.min(127, val)) / 127) * ph;
+
+      // Subtle gridlines
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = muted;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (const gv of [32, 64, 96, 127]) {
+        const y = yOf(gv);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillText(String(gv), padL - 6, y);
+      }
+
+      // Time axis labels
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      const stepSec = dur > 13 ? 3 : 2;
+      for (let t = 0; t <= dur + 0.01; t += stepSec) {
+        ctx.fillText(`${t}s`, xOf(t), h - padB + 5);
+      }
+
+      // CC11 envelope curve
+      const cc11 = dedupCC11(cur.ccs);
+      if (cc11.length > 0) {
+        ctx.strokeStyle = c2;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        for (let i = 0; i < cc11.length; i++) {
+          const x = xOf(cc11[i][0]);
+          const y = yOf(cc11[i][1]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.lineTo(xOf(dur), yOf(cc11[cc11.length - 1][1]));
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // Baseline velocity dots (reference when viewing Timestral)
+      if (state.variantKey !== 'baseline') {
+        ctx.fillStyle = muted;
+        ctx.globalAlpha = 0.45;
+        for (const [tOn, , , vel] of base.notes) {
+          ctx.beginPath();
+          ctx.arc(xOf(tOn), yOf(vel), 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Active velocity stems + dots
+      for (const [tOn, , , vel] of cur.notes) {
+        const x = xOf(tOn);
+        const y = yOf(vel);
+        ctx.strokeStyle = state.variantKey === 'baseline' ? muted : c1;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(x, yOf(0));
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = state.variantKey === 'baseline' ? fg : c1;
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Playhead
+      const px = xOf(state.playOffsetSec);
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px, padT - 2);
+      ctx.lineTo(px, h - padB);
+      ctx.stroke();
+    }
+
+    function setScore(key) {
+      if (state.scoreKey === key) return;
+      const wasPlaying = state.playing;
+      stopPlayback(true);
+      state.scoreKey = key;
+      updateButtons();
+      updateReadouts();
+      draw();
+      if (wasPlaying) startPlayback();
+    }
+
+    function setVariant(key) {
+      if (state.variantKey === key) return;
+      const pos = currentPlaySec();
+      state.variantKey = key;
+      updateButtons();
+      updateReadouts();
+      draw();
+      if (state.playing) {
+        state.playOffsetSec = pos;
+        schedulePlayback(pos);
+      }
+    }
+
+    btnTrumpet.addEventListener('click', () => setScore('trumpet'));
+    btnPiano.addEventListener('click', () => setScore('piano'));
+    btnBase.addEventListener('click', () => setVariant('baseline'));
+    btnQ50.addEventListener('click', () => setVariant('timestral_q50'));
+    btnQ90.addEventListener('click', () => setVariant('timestral_q90'));
+    btnPlay.addEventListener('click', () => {
+      if (state.playing) stopPlayback(false);
+      else startPlayback();
+    });
+
+    canvas.addEventListener('click', e => {
+      const rect = canvas.getBoundingClientRect();
+      const padL = 34;
+      const padR = 12;
+      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / (rect.width - padL - padR)));
+      const dur = DATA[state.scoreKey].variants[state.variantKey].duration;
+      state.playOffsetSec = frac * dur;
+      updateReadouts();
+      draw();
+      if (state.playing) schedulePlayback(state.playOffsetSec);
+    });
+
+    window.addEventListener('resize', draw);
+    window.addEventListener('themechange', draw);
+    updateButtons();
+    updateReadouts();
+    draw();
+  </script>
+</body>
+</html>

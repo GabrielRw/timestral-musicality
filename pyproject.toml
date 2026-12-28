@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "timestral-musicality"
+version = "0.1.0"
+description = "Expressive musicality experiments fine tuning Mistral Timestral 5M on piano and trumpet performances."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "torch>=2.1",
+    "safetensors>=0.4",
+    "huggingface_hub>=0.23",
+    "numpy>=1.24",
+    "mido>=1.3",
+]
+
+[project.optional-dependencies]
+video = ["Pillow>=10.0"]
+sheet2midi = ["sheet2midi"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
