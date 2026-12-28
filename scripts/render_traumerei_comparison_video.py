@@ -240,6 +240,7 @@ def compute_stats(notes: list[list[Any]], bnotes: list[list[Any]], v: dict[str, 
     m_vel = sum(vels) / len(vels)
     std_vel = math.sqrt(sum((x - m_vel) ** 2 for x in vels) / len(vels))
     return {
+        "total_notes": len(notes),
         "vel_min": min(vels),
         "vel_max": max(vels),
         "vel_std": std_vel,
@@ -317,7 +318,9 @@ def draw_outro(fonts: dict[str, ImageFont.FreeTypeFont], full_stats: dict[str, d
     img = Image.new("RGB", (W, H), BG)
     draw = ImageDraw.Draw(img)
     draw.rounded_rectangle([54, 48, W - 54, H - 48], radius=20, fill=CARD, outline=BORDER, width=2)
-    draw.text((W // 2, 100), "Full Schumann Traumerei Comparison (468 Notes)", font=fonts["h2"], fill=TEXT_FG, anchor="mm")
+    b_s = full_stats["baseline"]
+    r_s = full_stats["finetuned_romantic"]
+    draw.text((W // 2, 100), f"Full Schumann Traumerei Comparison ({b_s['total_notes']} Notes)", font=fonts["h2"], fill=TEXT_FG, anchor="mm")
     draw.text(
         (W // 2, 136),
         "Kinderszenen Op. 15 No. 7, 4/4, 64 BPM, Yamaha C5 Salamander Grand Piano",
@@ -333,9 +336,6 @@ def draw_outro(fonts: dict[str, ImageFont.FreeTypeFont], full_stats: dict[str, d
     colors = [TEXT_MUTED] + [m["accent"] for m in VARIANTS]
     for cx, title, col in zip(cols_x, headers, colors):
         draw.text((cx, y_hdr + 4), title, font=fonts["pill"], fill=col, anchor="lm")
-
-    b_s = full_stats["baseline"]
-    r_s = full_stats["finetuned_romantic"]
     rows = [
         ("Velocity range (unique)", f"{b_s['vel_min']} to {b_s['vel_max']} ({b_s['uniq_vel']})", f"{r_s['vel_min']} to {r_s['vel_max']} ({r_s['uniq_vel']})"),
         ("Velocity spread (std)", f"{b_s['vel_std']:.2f}", f"{r_s['vel_std']:.2f}"),
@@ -419,8 +419,8 @@ def draw_variant_base(
         draw.line([(x0 + 1, py), (x1 - 1, py)], fill=GRID_LINE, width=1)
         draw.text((x0 - 10, py), midi_name(midi), font=fonts["mono_sm"], fill=TEXT_MUTED, anchor="rm")
 
-    v_lo, v_hi = 40, 92
-    for gv in (45, 60, 75, 85):
+    v_lo, v_hi = 24, 90
+    for gv in (30, 45, 60, 75, 85):
         frac = (gv - v_lo) / float(v_hi - v_lo)
         vy = vel_y1 - 16 - frac * (vel_y1 - vel_y0 - 32)
         draw.line([(x0 + 1, vy), (x1 - 1, vy)], fill=GRID_LINE, width=1)

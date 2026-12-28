@@ -37,7 +37,8 @@
 
 ### 📰 What's new
 
-* **Schumann Träumerei showcase (Op. 15 No. 7)** · Added the DCMLab Romantic Piano Corpus MusicXML score (`examples/schumann_traumerei.musicxml`), fixed a grand staff dynamic inheritance bug where left hand hairpins hid shared `p` markings, wired Träumerei into the interactive A/B Studio, and rendered a controlled 2 variant Salamander comparison video and MP3 previews.
+* **Piano chord voicing, unison deduplication & hairpin relaxation** · Eliminated beginner like chord banging on grand staff scores (`sheet2midi` commit `c3758b2`): deduplicated simultaneous unison pitches (`<= 4` ticks) to stop `+6 dB` double strike booms, enabled always on polyphonic chord voicing across both baseline and Timestral variants, and relaxed unanchored crescendo hairpins back toward the ambient dynamic.
+* **Schumann Träumerei showcase (Op. 15 No. 7)** · Added the DCMLab Romantic Piano Corpus MusicXML score (`examples/schumann_traumerei.musicxml`), fixed grand staff dynamic inheritance where left hand hairpins hid shared `p` markings, wired Träumerei into the interactive A/B Studio, and rendered a controlled 2 variant Salamander comparison video and MP3 previews.
 * **Polyphonic top voice tracking** · `extract_rich_covariates()` now follows the highest sounding voice at simultaneous onsets, eliminating left hand chord sawtooth jumps and producing a markedly more musical `Fine Tuned Romantic` contour on Satie Gymnopédie No. 1 and Schumann Träumerei.
 * **Complete Satie assets & interactive A/B Studio** · Added the two staff Satie and Bach example scores under `examples/`, the updated `demo/trumpet_synth_demo.html` studio (with WebAudio piano fallback when local Salamander samples are absent), and the fixed `scripts/demo_server.py`.
 * **Two fine tuned checkpoints included** · Committed `checkpoints/piano-romantic` (20 MB, 26.4% validation loss reduction on classical and romantic piano windows) and `checkpoints/trumpet-aubier` (20 MB, selectively frozen adaptation on Charlier Study No. 2).
@@ -57,9 +58,9 @@ Full 16 bar comparison (3/4 meter, 74 BPM, 83 notes, rendered with Yamaha C5 Sal
 
 | Metric (16 bars) | Without Timestral | Fine Tuned Romantic |
 | --- | --- | --- |
-| Velocity range (unique) | 38 to 66 (9) | 34 to 74 (28) |
-| Velocity spread (std) | `10.90` | `13.15` |
-| Melody vs accompaniment | `+4.5` | `+6.6` |
+| Velocity range (unique) | 27 to 70 (24) | 28 to 77 (40) |
+| Velocity spread (std) | `12.06` | `13.91` |
+| Melody vs accompaniment | `+13.0` | `+15.1` |
 | Onset timing shift (max abs) | `0.0ms` | `25.3ms` |
 | Total duration | `38.92s` | `39.02s` |
 | CC64 sustain pedal | 32 events (identical) | 32 events (identical) |
@@ -67,9 +68,9 @@ Full 16 bar comparison (3/4 meter, 74 BPM, 83 notes, rendered with Yamaha C5 Sal
 
 Listening highlights:
 
-* Gentle waltz pulse across bars 3 and 4 (`35` then `40`, `34` then `40`) instead of a flat velocity of `38`.
+* Transparent left hand waltz chords cushioned beneath a singing right hand melody (`+15.1` melody vs accompaniment separation with `Fine Tuned Romantic`).
 * Natural agogic breath right before the bar 5 melody entrance (`F#5`), shifting smoothly from `-25.3ms` to `+11.9ms`.
-* Smooth melodic arch across bars 5 to 9 (`61, 64, 70, 69, 69, 66, 62, 59, 51, 41`) with zero jarring accents.
+* Smooth melodic arch across bars 5 to 9 with zero jarring accents.
 
 Watch, listen, and inspect the Satie assets:
 
@@ -83,15 +84,15 @@ Full piece comparison (Kinderszenen Op. 15 No. 7, 4/4 meter, 64 BPM, 468 notes, 
 
 | Metric (full piece) | Without Timestral | Fine Tuned Romantic |
 | --- | --- | --- |
-| Velocity range (unique) | 48 to 77 (17) | 50 to 85 (34) |
-| Velocity spread (std) | `7.69` | `8.28` |
-| Melody vs accompaniment | `+1.8` | `+3.3` |
-| Onset timing shift (max abs) | `0.0ms` | `19.0ms` |
+| Velocity range (unique) | 31 to 75 (37) | 34 to 82 (47) |
+| Velocity spread (std) | `10.19` | `10.52` |
+| Melody vs accompaniment | `+9.0` | `+10.4` |
+| Onset timing shift (max abs) | `0.0ms` | `17.7ms` |
 | Total duration | `140.28s` | `140.56s` |
 | CC64 sustain pedal | 102 events (identical) | 102 events (identical) |
-| CC11 expression events | 596 | 636 |
+| CC11 expression events | 609 | 683 |
 
-Testing Träumerei also uncovered and fixed a grand staff dynamic inheritance bug in `sheet2midi` (`performance.py`): previously, hairpins attached to `staff=2` caused the left hand to ignore the shared `p` marking on `staff=1` and play at default `mf`. After the fix, bar 1 opens tenderly in `p`, and `Fine Tuned Romantic` doubles unique velocity levels (`17` to `34`) and nearly doubles melody vs accompaniment separation (`+1.8` to `+3.3`) while shaping the `F5` and `A5` phrase peaks above the baseline ceiling with smooth micro timing.
+Testing Träumerei uncovered and fixed four causes of heavy beginner like chords in `sheet2midi` (`performance.py` and `dynamics.py`): grand staff dynamic inheritance (`p` on `staff=1` now carries to `staff=2` even when `staff=2` has hairpins), simultaneous unison pitch deduplication (eliminating `+6 dB` double strike booms), always on polyphonic chord voicing (cushioning inner voices proportionally to chord size across both baseline and Timestral), and relaxing unanchored `cresc` hairpins back toward `p`. On the bar 6 climax chord, soprano `A5` now sings at velocity `82` (`+21` units above inner voices at `61`), while `Fine Tuned Romantic` adds smooth micro timing and lyrical phrasing.
 
 Watch, listen, and inspect the Träumerei assets:
 

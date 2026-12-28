@@ -431,8 +431,8 @@ def draw_variant_base(
         draw.line([(x0 + 1, py), (x1 - 1, py)], fill=GRID_LINE, width=1)
         draw.text((x0 - 10, py), midi_name(midi), font=fonts["mono_sm"], fill=TEXT_MUTED, anchor="rm")
 
-    v_lo, v_hi = 24, 82
-    for gv in (30, 45, 60, 75):
+    v_lo, v_hi = 18, 82
+    for gv in (25, 40, 55, 70):
         frac = (gv - v_lo) / float(v_hi - v_lo)
         vy = vel_y1 - 16 - frac * (vel_y1 - vel_y0 - 32)
         draw.line([(x0 + 1, vy), (x1 - 1, vy)], fill=GRID_LINE, width=1)
