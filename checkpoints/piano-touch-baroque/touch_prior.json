@@ -1,0 +1,16 @@
+{
+  "specialist": "baroque",
+  "performances": 133,
+  "works": 56,
+  "mean_match_rate": 0.9759,
+  "mel_mean": 0.3274,
+  "mel_std": 0.6928,
+  "acc_mean": -0.3182,
+  "acc_std": 0.7112,
+  "voicing_gap_midi": 9.04,
+  "art_mean": -0.1156,
+  "art_std": 0.2903,
+  "ioi_std": 0.0645,
+  "downbeat_vel_bias": 0.1045,
+  "cc64_mean": 0.1985
+}

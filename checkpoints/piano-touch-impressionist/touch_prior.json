@@ -1,0 +1,16 @@
+{
+  "specialist": "impressionist",
+  "performances": 30,
+  "works": 7,
+  "mean_match_rate": 0.7552,
+  "mel_mean": 0.2311,
+  "mel_std": 1.1475,
+  "acc_mean": -0.0607,
+  "acc_std": 1.1411,
+  "voicing_gap_midi": 4.09,
+  "art_mean": -0.3822,
+  "art_std": 0.3152,
+  "ioi_std": 0.1644,
+  "downbeat_vel_bias": 0.1431,
+  "cc64_mean": 0.7584
+}

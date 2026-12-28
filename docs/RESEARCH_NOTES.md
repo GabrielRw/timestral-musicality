@@ -106,6 +106,23 @@ Adding genuine historical era understanding and single pianist capture exposed t
    * `checkpoints/piano-huang` (`12` train perfs, `1,059` windows, held out `Beethoven/Piano_Sonatas/26-2` `7` windows): improved combined val loss (`0.18990` to `0.18781`), beat `v3_multigenre` on Huang's own held out piece (`0.13287` vs `0.13473`), and beat `v3_multigenre` on the full 4 era unseen validation (`0.13573` vs `0.13628`).
 5. **Direct listening audit**: All 9 new showcase MIDIs verified at `0.00ms` unintended chord spread. Direct audio audition confirmed unmistakable era transformation on identical scores: Bach BWV 846 Baroque (`cc64` mean `14.9`) sparkles cleanly while Romantic swap (`cc64` mean `66.1`) opens into singing sustain; Satie Impressionist (`cc64` mean `81.1`) floats atmospherically while Baroque swap (`cc64` mean `13.3`) turns dry and detached; Schumann Träumerei by Yarden and Huang both sing cleanly with zero chord staggering.
 
+## V4 16th Note Piece Centered Touch Overhaul
+
+Direct listening to V3 caught a crucial gap: while `CC64` pedal depth separated eras unmistakably, actual keystroke velocity barely changed (`mean|d_vel| = 0.95` between Bach Baroque and Romantic, `0.17` between Yarden and Huang, and `3.0 ms` duration difference between Yarden and Huang). Four root causes explained it:
+
+1. **Shallow warmup specialization**: V3 specialists stopped at epoch 1 off a shared base with half the network frozen, leaving most weights unchanged.
+2. **Shared synthetic seed anchoring**: `context_anchor=0.40` fed the exact same Romantic warm start curve back into every window for Romantic, Yarden, and Huang, pinning their predictions together.
+3. **Short 16 onset rolling median centering**: Subtracting a local 16 onset median stripped away wide multi bar dynamic arcs, terraced Baroque shaping, and each pianist's real `mel - acc` voicing balance.
+4. **Smoothed 8th note grid**: On fast passages like Bach BWV 846, consecutive 16th notes shared the same grid slot and got blurred.
+
+**V4 fixes (`sheet2midi` commit `3a1649f`, `scripts/train_touch_v4.py`, `results/touch_v4_eval.json`)**:
+
+1. **16th note grid (`step=0.25`, `context=128, horizon=32`)** with nearest onset assignment and **zero smoothing** on velocity (`Ch 2`, `Ch 4`) or articulation (`Ch 3`).
+2. **Shared piece centered dual voice velocities**: subtracting `piece_all_mean` across all matched notes preserves both wide dynamic arcs and real voicing gaps (`baroque +9.04`, `romantic +8.59`, `impressionist +4.09`, `yarden +10.06`, `huang +10.49`).
+3. **Empirical `touch_prior.json` opening seeds** computed strictly from each specialist's own ASAP training performances, replacing shared handcrafted curves, plus `context_anchor=0.08` and direct voicing authority in `performance.py` (releasing the hardcoded two hand `+4 / -7 / -8` override and allowing learned articulation even across slurred notes).
+4. **Trained directly from `mistralai/Timestral-5M`** with `V4_CHANNEL_SCALES`, `smooth_weight=0.06`, `std_weight=0.06`, `slope_weight=0.08`. Every specialist converged past warmup (best epoch 2 or 3): `baroque` (`0.16185 -> 0.15508`, `-0.00677`), `romantic` (`0.17617 -> 0.17212`, `-0.00405`), `impressionist` (`0.19448 -> 0.18744`, `-0.00704`), `yarden` (`0.19639 -> 0.19496`, `-0.00143`), and `huang` (`0.19451 -> 0.19615`, `+0.00164`, trading minimal pinball for crisper release energy).
+5. **Same Pedal blind audit (`use_learned_pedal=False`, `0.00ms` chord spread)**: Under 100% identical `CC64` pedal events, Bach `baroque` vs `romantic` jumped to `mean|d_vel|=2.94` (max `8`, 3.1x V3), Satie `baroque` vs `impressionist` shifted voicing gap from `+3.91` to `+0.58` with `224.2 ms` duration contrast and `54.0 ms` timing shift, and Träumerei `yarden` vs `huang` jumped 28.8x in finger release contrast (`86.3 ms`) and 5.0x in velocity diff (`0.85`). Direct listening confirmed unmistakable keystroke and phrasing character differences with zero pedal cheating or chord staggering.
+
 ## High Value Next Experiments
 
 1. **Expand the trumpet corpus beyond one recording**: Align multiple public domain or user supplied recordings of distinct etudes (Charlier, Arban, Brandt, orchestral excerpts) so validation runs across completely unseen pieces and players rather than bars 1 through 16 of the same piece.

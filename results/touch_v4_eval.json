@@ -1,0 +1,988 @@
+{
+  "dataset_summary": {
+    "baroque": {
+      "train_windows": 2400,
+      "val_windows": 71,
+      "skipped_train": 0,
+      "skipped_val": 0,
+      "prior": {
+        "specialist": "baroque",
+        "performances": 133,
+        "works": 56,
+        "mean_match_rate": 0.9759,
+        "mel_mean": 0.3274,
+        "mel_std": 0.6928,
+        "acc_mean": -0.3182,
+        "acc_std": 0.7112,
+        "voicing_gap_midi": 9.04,
+        "art_mean": -0.1156,
+        "art_std": 0.2903,
+        "ioi_std": 0.0645,
+        "downbeat_vel_bias": 0.1045,
+        "cc64_mean": 0.1985
+      }
+    },
+    "romantic": {
+      "train_windows": 2400,
+      "val_windows": 120,
+      "skipped_train": 38,
+      "skipped_val": 0,
+      "prior": {
+        "specialist": "romantic",
+        "performances": 208,
+        "works": 70,
+        "mean_match_rate": 0.9033,
+        "mel_mean": 0.3573,
+        "mel_std": 0.9374,
+        "acc_mean": -0.2565,
+        "acc_std": 1.0758,
+        "voicing_gap_midi": 8.59,
+        "art_mean": -0.2381,
+        "art_std": 0.3317,
+        "ioi_std": 0.132,
+        "downbeat_vel_bias": 0.1258,
+        "cc64_mean": 0.6704
+      }
+    },
+    "impressionist": {
+      "train_windows": 2400,
+      "val_windows": 84,
+      "skipped_train": 6,
+      "skipped_val": 0,
+      "prior": {
+        "specialist": "impressionist",
+        "performances": 30,
+        "works": 7,
+        "mean_match_rate": 0.7552,
+        "mel_mean": 0.2311,
+        "mel_std": 1.1475,
+        "acc_mean": -0.0607,
+        "acc_std": 1.1411,
+        "voicing_gap_midi": 4.09,
+        "art_mean": -0.3822,
+        "art_std": 0.3152,
+        "ioi_std": 0.1644,
+        "downbeat_vel_bias": 0.1431,
+        "cc64_mean": 0.7584
+      }
+    },
+    "yarden": {
+      "train_windows": 974,
+      "val_windows": 24,
+      "skipped_train": 2,
+      "skipped_val": 0,
+      "prior": {
+        "specialist": "yarden",
+        "performances": 9,
+        "works": 8,
+        "mean_match_rate": 0.891,
+        "mel_mean": 0.4306,
+        "mel_std": 0.8808,
+        "acc_mean": -0.2877,
+        "acc_std": 1.0362,
+        "voicing_gap_midi": 10.06,
+        "art_mean": -0.2005,
+        "art_std": 0.3423,
+        "ioi_std": 0.1286,
+        "downbeat_vel_bias": -0.0521,
+        "cc64_mean": 0.5484
+      }
+    },
+    "huang": {
+      "train_windows": 1496,
+      "val_windows": 16,
+      "skipped_train": 4,
+      "skipped_val": 0,
+      "prior": {
+        "specialist": "huang",
+        "performances": 12,
+        "works": 11,
+        "mean_match_rate": 0.9217,
+        "mel_mean": 0.4745,
+        "mel_std": 0.8573,
+        "acc_mean": -0.2746,
+        "acc_std": 1.02,
+        "voicing_gap_midi": 10.49,
+        "art_mean": -0.2786,
+        "art_std": 0.3044,
+        "ioi_std": 0.1112,
+        "downbeat_vel_bias": 0.1515,
+        "cc64_mean": 0.4247
+      }
+    }
+  },
+  "heldout_16th_benchmarks": {
+    "baroque": {
+      "zero_shot_5m": {
+        "model": "timestral-5m",
+        "val_windows": 71,
+        "balanced_pinball_loss": 0.16185,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.06264,
+            "pearson_r": 0.4271,
+            "std_ratio": 0.546
+          },
+          "onset_micro_offset": {
+            "mae": 0.00972,
+            "pearson_r": 0.3812,
+            "std_ratio": 0.3238
+          },
+          "velocity_residual": {
+            "mae": 0.66765,
+            "pearson_r": 0.3279,
+            "std_ratio": 0.5997
+          },
+          "articulation_ratio": {
+            "mae": 0.21916,
+            "pearson_r": 0.4064,
+            "std_ratio": 0.4777
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.71276,
+            "pearson_r": 0.3919,
+            "std_ratio": 0.7373
+          },
+          "hand_asynchrony": {
+            "mae": 0.00995,
+            "pearson_r": 0.506,
+            "std_ratio": 0.472
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.19204,
+            "pearson_r": 0.6793,
+            "std_ratio": 0.8898
+          }
+        }
+      },
+      "specialist": {
+        "model": "touch_baroque",
+        "val_windows": 71,
+        "balanced_pinball_loss": 0.15508,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.06213,
+            "pearson_r": 0.476,
+            "std_ratio": 0.5547
+          },
+          "onset_micro_offset": {
+            "mae": 0.01055,
+            "pearson_r": 0.4289,
+            "std_ratio": 0.6349
+          },
+          "velocity_residual": {
+            "mae": 0.62358,
+            "pearson_r": 0.4482,
+            "std_ratio": 0.7523
+          },
+          "articulation_ratio": {
+            "mae": 0.21486,
+            "pearson_r": 0.5072,
+            "std_ratio": 0.5861
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.70785,
+            "pearson_r": 0.4041,
+            "std_ratio": 0.7973
+          },
+          "hand_asynchrony": {
+            "mae": 0.01053,
+            "pearson_r": 0.5189,
+            "std_ratio": 0.6287
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.20302,
+            "pearson_r": 0.6762,
+            "std_ratio": 0.9313
+          }
+        }
+      },
+      "pinball_delta": -0.00677
+    },
+    "romantic": {
+      "zero_shot_5m": {
+        "model": "timestral-5m",
+        "val_windows": 120,
+        "balanced_pinball_loss": 0.17617,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.10762,
+            "pearson_r": 0.4674,
+            "std_ratio": 0.7351
+          },
+          "onset_micro_offset": {
+            "mae": 0.01644,
+            "pearson_r": 0.5449,
+            "std_ratio": 0.5835
+          },
+          "velocity_residual": {
+            "mae": 0.67425,
+            "pearson_r": 0.5594,
+            "std_ratio": 0.6944
+          },
+          "articulation_ratio": {
+            "mae": 0.25597,
+            "pearson_r": 0.4645,
+            "std_ratio": 0.7462
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.60113,
+            "pearson_r": 0.5923,
+            "std_ratio": 0.6999
+          },
+          "hand_asynchrony": {
+            "mae": 0.02073,
+            "pearson_r": 0.6559,
+            "std_ratio": 0.8835
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.09813,
+            "pearson_r": 0.5204,
+            "std_ratio": 0.7125
+          }
+        }
+      },
+      "specialist": {
+        "model": "touch_romantic",
+        "val_windows": 120,
+        "balanced_pinball_loss": 0.17212,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.10636,
+            "pearson_r": 0.502,
+            "std_ratio": 0.7334
+          },
+          "onset_micro_offset": {
+            "mae": 0.01701,
+            "pearson_r": 0.5523,
+            "std_ratio": 0.7293
+          },
+          "velocity_residual": {
+            "mae": 0.65197,
+            "pearson_r": 0.5943,
+            "std_ratio": 0.7545
+          },
+          "articulation_ratio": {
+            "mae": 0.25436,
+            "pearson_r": 0.4854,
+            "std_ratio": 0.8073
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.58988,
+            "pearson_r": 0.6257,
+            "std_ratio": 0.7652
+          },
+          "hand_asynchrony": {
+            "mae": 0.02019,
+            "pearson_r": 0.6907,
+            "std_ratio": 0.8662
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.09804,
+            "pearson_r": 0.5521,
+            "std_ratio": 0.6868
+          }
+        }
+      },
+      "pinball_delta": -0.00405
+    },
+    "impressionist": {
+      "zero_shot_5m": {
+        "model": "timestral-5m",
+        "val_windows": 84,
+        "balanced_pinball_loss": 0.19448,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.1057,
+            "pearson_r": 0.3441,
+            "std_ratio": 0.6005
+          },
+          "onset_micro_offset": {
+            "mae": 0.0143,
+            "pearson_r": 0.1647,
+            "std_ratio": 0.2548
+          },
+          "velocity_residual": {
+            "mae": 1.05877,
+            "pearson_r": 0.2809,
+            "std_ratio": 0.5819
+          },
+          "articulation_ratio": {
+            "mae": 0.20455,
+            "pearson_r": 0.1457,
+            "std_ratio": 0.339
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.79579,
+            "pearson_r": 0.4773,
+            "std_ratio": 0.534
+          },
+          "hand_asynchrony": {
+            "mae": 0.01866,
+            "pearson_r": 0.4677,
+            "std_ratio": 0.8639
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.11827,
+            "pearson_r": 0.3463,
+            "std_ratio": 0.6102
+          }
+        }
+      },
+      "specialist": {
+        "model": "touch_impressionist",
+        "val_windows": 84,
+        "balanced_pinball_loss": 0.18744,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.10272,
+            "pearson_r": 0.3908,
+            "std_ratio": 0.6241
+          },
+          "onset_micro_offset": {
+            "mae": 0.01479,
+            "pearson_r": 0.1786,
+            "std_ratio": 0.4002
+          },
+          "velocity_residual": {
+            "mae": 1.00159,
+            "pearson_r": 0.3709,
+            "std_ratio": 0.6723
+          },
+          "articulation_ratio": {
+            "mae": 0.2084,
+            "pearson_r": 0.1419,
+            "std_ratio": 0.4473
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.72642,
+            "pearson_r": 0.5784,
+            "std_ratio": 0.6558
+          },
+          "hand_asynchrony": {
+            "mae": 0.01868,
+            "pearson_r": 0.4842,
+            "std_ratio": 0.8398
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.11742,
+            "pearson_r": 0.3375,
+            "std_ratio": 0.614
+          }
+        }
+      },
+      "pinball_delta": -0.00704
+    },
+    "yarden": {
+      "zero_shot_5m": {
+        "model": "timestral-5m",
+        "val_windows": 24,
+        "balanced_pinball_loss": 0.19639,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.14283,
+            "pearson_r": 0.5483,
+            "std_ratio": 0.741
+          },
+          "onset_micro_offset": {
+            "mae": 0.01859,
+            "pearson_r": 0.1017,
+            "std_ratio": 0.2463
+          },
+          "velocity_residual": {
+            "mae": 0.70238,
+            "pearson_r": 0.2464,
+            "std_ratio": 0.5517
+          },
+          "articulation_ratio": {
+            "mae": 0.35336,
+            "pearson_r": 0.1003,
+            "std_ratio": 0.4561
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.49142,
+            "pearson_r": 0.3992,
+            "std_ratio": 0.4831
+          },
+          "hand_asynchrony": {
+            "mae": 0.01863,
+            "pearson_r": 0.274,
+            "std_ratio": 0.8025
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.1765,
+            "pearson_r": 0.3862,
+            "std_ratio": 0.6013
+          }
+        }
+      },
+      "specialist": {
+        "model": "touch_yarden",
+        "val_windows": 24,
+        "balanced_pinball_loss": 0.19496,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.14045,
+            "pearson_r": 0.5541,
+            "std_ratio": 0.7787
+          },
+          "onset_micro_offset": {
+            "mae": 0.02083,
+            "pearson_r": 0.175,
+            "std_ratio": 0.5018
+          },
+          "velocity_residual": {
+            "mae": 0.65769,
+            "pearson_r": 0.3681,
+            "std_ratio": 0.6193
+          },
+          "articulation_ratio": {
+            "mae": 0.34215,
+            "pearson_r": 0.1775,
+            "std_ratio": 0.6367
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.5168,
+            "pearson_r": 0.3476,
+            "std_ratio": 0.6365
+          },
+          "hand_asynchrony": {
+            "mae": 0.01912,
+            "pearson_r": 0.2781,
+            "std_ratio": 0.8708
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.1752,
+            "pearson_r": 0.3944,
+            "std_ratio": 0.6756
+          }
+        }
+      },
+      "pinball_delta": -0.00143
+    },
+    "huang": {
+      "zero_shot_5m": {
+        "model": "timestral-5m",
+        "val_windows": 16,
+        "balanced_pinball_loss": 0.19451,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.07794,
+            "pearson_r": 0.2812,
+            "std_ratio": 0.3585
+          },
+          "onset_micro_offset": {
+            "mae": 0.01483,
+            "pearson_r": 0.0221,
+            "std_ratio": 0.0841
+          },
+          "velocity_residual": {
+            "mae": 1.02368,
+            "pearson_r": -0.0032,
+            "std_ratio": 0.3829
+          },
+          "articulation_ratio": {
+            "mae": 0.3109,
+            "pearson_r": 0.1259,
+            "std_ratio": 0.3884
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.87552,
+            "pearson_r": 0.2244,
+            "std_ratio": 0.4567
+          },
+          "hand_asynchrony": {
+            "mae": 0.00599,
+            "pearson_r": 0.3683,
+            "std_ratio": 0.3675
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.24587,
+            "pearson_r": 0.3643,
+            "std_ratio": 0.7285
+          }
+        }
+      },
+      "specialist": {
+        "model": "touch_huang",
+        "val_windows": 16,
+        "balanced_pinball_loss": 0.19615,
+        "channels": {
+          "log_ioi_ratio": {
+            "mae": 0.07787,
+            "pearson_r": 0.3241,
+            "std_ratio": 0.4549
+          },
+          "onset_micro_offset": {
+            "mae": 0.01504,
+            "pearson_r": 0.1885,
+            "std_ratio": 0.2092
+          },
+          "velocity_residual": {
+            "mae": 1.01406,
+            "pearson_r": 0.06,
+            "std_ratio": 0.4716
+          },
+          "articulation_ratio": {
+            "mae": 0.32106,
+            "pearson_r": 0.0911,
+            "std_ratio": 0.5123
+          },
+          "accomp_velocity_residual": {
+            "mae": 0.91919,
+            "pearson_r": 0.1654,
+            "std_ratio": 0.4768
+          },
+          "hand_asynchrony": {
+            "mae": 0.00644,
+            "pearson_r": 0.336,
+            "std_ratio": 0.4304
+          },
+          "cc64_pedal_depth": {
+            "mae": 0.25436,
+            "pearson_r": 0.3415,
+            "std_ratio": 0.7756
+          }
+        }
+      },
+      "pinball_delta": 0.00164
+    }
+  },
+  "same_pedal_keystroke_proof": {
+    "bach_bwv846": {
+      "stats": {
+        "baroque": {
+          "notes": 304,
+          "vel_mean": 67.9,
+          "vel_std": 11.91,
+          "vel_min": 43,
+          "vel_max": 85,
+          "voicing_gap": 0.0,
+          "dur_mean_ms": 404.3,
+          "cc64_events": 38
+        },
+        "romantic": {
+          "notes": 304,
+          "vel_mean": 70.78,
+          "vel_std": 13.14,
+          "vel_min": 44,
+          "vel_max": 91,
+          "voicing_gap": 0.0,
+          "dur_mean_ms": 362.9,
+          "cc64_events": 38
+        }
+      },
+      "pairwise_diffs": {
+        "baroque_vs_romantic": {
+          "mean_abs_vel_diff": 2.94,
+          "max_vel_diff": 8,
+          "mean_abs_dur_diff_ms": 41.4,
+          "mean_abs_onset_diff_ms": 16.8
+        }
+      }
+    },
+    "traumerei": {
+      "stats": {
+        "baroque": {
+          "notes": 461,
+          "vel_mean": 52.33,
+          "vel_std": 9.11,
+          "vel_min": 38,
+          "vel_max": 77,
+          "voicing_gap": 10.51,
+          "dur_mean_ms": 1143.3,
+          "cc64_events": 102
+        },
+        "romantic": {
+          "notes": 461,
+          "vel_mean": 54.09,
+          "vel_std": 9.06,
+          "vel_min": 40,
+          "vel_max": 80,
+          "voicing_gap": 10.14,
+          "dur_mean_ms": 1015.5,
+          "cc64_events": 102
+        },
+        "yarden": {
+          "notes": 461,
+          "vel_mean": 54.43,
+          "vel_std": 9.55,
+          "vel_min": 39,
+          "vel_max": 80,
+          "voicing_gap": 12.09,
+          "dur_mean_ms": 1066.7,
+          "cc64_events": 102
+        },
+        "huang": {
+          "notes": 461,
+          "vel_mean": 53.85,
+          "vel_std": 9.53,
+          "vel_min": 39,
+          "vel_max": 80,
+          "voicing_gap": 12.04,
+          "dur_mean_ms": 980.5,
+          "cc64_events": 102
+        }
+      },
+      "pairwise_diffs": {
+        "baroque_vs_romantic": {
+          "mean_abs_vel_diff": 1.77,
+          "max_vel_diff": 4,
+          "mean_abs_dur_diff_ms": 127.8,
+          "mean_abs_onset_diff_ms": 41.3
+        },
+        "baroque_vs_yarden": {
+          "mean_abs_vel_diff": 2.11,
+          "max_vel_diff": 5,
+          "mean_abs_dur_diff_ms": 76.6,
+          "mean_abs_onset_diff_ms": 28.7
+        },
+        "baroque_vs_huang": {
+          "mean_abs_vel_diff": 1.54,
+          "max_vel_diff": 4,
+          "mean_abs_dur_diff_ms": 162.8,
+          "mean_abs_onset_diff_ms": 19.5
+        },
+        "romantic_vs_yarden": {
+          "mean_abs_vel_diff": 1.07,
+          "max_vel_diff": 4,
+          "mean_abs_dur_diff_ms": 51.2,
+          "mean_abs_onset_diff_ms": 59.8
+        },
+        "romantic_vs_huang": {
+          "mean_abs_vel_diff": 0.9,
+          "max_vel_diff": 2,
+          "mean_abs_dur_diff_ms": 35.1,
+          "mean_abs_onset_diff_ms": 23.6
+        },
+        "yarden_vs_huang": {
+          "mean_abs_vel_diff": 0.85,
+          "max_vel_diff": 3,
+          "mean_abs_dur_diff_ms": 86.3,
+          "mean_abs_onset_diff_ms": 38.9
+        }
+      }
+    },
+    "satie_gym1": {
+      "stats": {
+        "baroque": {
+          "notes": 83,
+          "vel_mean": 44.13,
+          "vel_std": 12.87,
+          "vel_min": 27,
+          "vel_max": 68,
+          "voicing_gap": 3.91,
+          "dur_mean_ms": 1117.0,
+          "cc64_events": 32
+        },
+        "impressionist": {
+          "notes": 83,
+          "vel_mean": 44.96,
+          "vel_std": 11.68,
+          "vel_min": 27,
+          "vel_max": 65,
+          "voicing_gap": 0.58,
+          "dur_mean_ms": 892.8,
+          "cc64_events": 32
+        }
+      },
+      "pairwise_diffs": {
+        "baroque_vs_impressionist": {
+          "mean_abs_vel_diff": 2.47,
+          "max_vel_diff": 6,
+          "mean_abs_dur_diff_ms": 224.2,
+          "mean_abs_onset_diff_ms": 54.0
+        }
+      }
+    }
+  },
+  "training_reports": {
+    "baroque": {
+      "base_model": "mistralai/Timestral-5M",
+      "checkpoint_dir": "/tmp/asap_concert_v4/ckpts/touch_baroque",
+      "device": "cpu",
+      "epochs_requested": 6,
+      "epochs_run": 6,
+      "best_epoch": 3,
+      "context_noise": 0.03,
+      "context_zero_prob": 0.0,
+      "freeze_early_blocks": 0,
+      "trainable_params": 5208960,
+      "total_params": 5208960,
+      "std_weight": 0.06,
+      "slope_weight": 0.08,
+      "style_cov_dropout": 0.0,
+      "warmup_epochs": 1,
+      "patience": 3,
+      "train_windows": 2400,
+      "val_windows": 71,
+      "initial_val_loss": 0.21267,
+      "best_val_loss": 0.20086,
+      "final_train_loss": 0.16082,
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.18246,
+          "val_loss": 0.20585,
+          "lr": 7.5e-05
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.17771,
+          "val_loss": 0.20182,
+          "lr": 0.00015
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.17239,
+          "val_loss": 0.20086,
+          "lr": 0.0001364
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.16744,
+          "val_loss": 0.20307,
+          "lr": 0.0001008
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.16335,
+          "val_loss": 0.2019,
+          "lr": 5.67e-05
+        },
+        {
+          "epoch": 6,
+          "train_loss": 0.16082,
+          "val_loss": 0.2027,
+          "lr": 2.11e-05
+        }
+      ]
+    },
+    "romantic": {
+      "base_model": "mistralai/Timestral-5M",
+      "checkpoint_dir": "/tmp/asap_concert_v4/ckpts/touch_romantic",
+      "device": "cpu",
+      "epochs_requested": 6,
+      "epochs_run": 5,
+      "best_epoch": 2,
+      "context_noise": 0.03,
+      "context_zero_prob": 0.0,
+      "freeze_early_blocks": 0,
+      "trainable_params": 5208960,
+      "total_params": 5208960,
+      "std_weight": 0.06,
+      "slope_weight": 0.08,
+      "style_cov_dropout": 0.0,
+      "warmup_epochs": 1,
+      "patience": 3,
+      "train_windows": 2400,
+      "val_windows": 120,
+      "initial_val_loss": 0.2251,
+      "best_val_loss": 0.21654,
+      "final_train_loss": 0.2187,
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.24265,
+          "val_loss": 0.21821,
+          "lr": 7.5e-05
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.23631,
+          "val_loss": 0.21654,
+          "lr": 0.00015
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.22977,
+          "val_loss": 0.21701,
+          "lr": 0.0001364
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.22385,
+          "val_loss": 0.21801,
+          "lr": 0.0001008
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.2187,
+          "val_loss": 0.21955,
+          "lr": 5.67e-05
+        }
+      ]
+    },
+    "impressionist": {
+      "base_model": "mistralai/Timestral-5M",
+      "checkpoint_dir": "/tmp/asap_concert_v4/ckpts/touch_impressionist",
+      "device": "cpu",
+      "epochs_requested": 6,
+      "epochs_run": 5,
+      "best_epoch": 2,
+      "context_noise": 0.03,
+      "context_zero_prob": 0.0,
+      "freeze_early_blocks": 0,
+      "trainable_params": 5208960,
+      "total_params": 5208960,
+      "std_weight": 0.06,
+      "slope_weight": 0.08,
+      "style_cov_dropout": 0.0,
+      "warmup_epochs": 1,
+      "patience": 3,
+      "train_windows": 2400,
+      "val_windows": 84,
+      "initial_val_loss": 0.25109,
+      "best_val_loss": 0.23958,
+      "final_train_loss": 0.19617,
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.22695,
+          "val_loss": 0.24221,
+          "lr": 7.5e-05
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.21909,
+          "val_loss": 0.23958,
+          "lr": 0.00015
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.21062,
+          "val_loss": 0.24081,
+          "lr": 0.0001364
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.20254,
+          "val_loss": 0.2427,
+          "lr": 0.0001008
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.19617,
+          "val_loss": 0.24685,
+          "lr": 5.67e-05
+        }
+      ]
+    },
+    "yarden": {
+      "base_model": "mistralai/Timestral-5M",
+      "checkpoint_dir": "/tmp/asap_concert_v4/ckpts/touch_yarden",
+      "device": "cpu",
+      "epochs_requested": 8,
+      "epochs_run": 6,
+      "best_epoch": 3,
+      "context_noise": 0.03,
+      "context_zero_prob": 0.0,
+      "freeze_early_blocks": 2,
+      "trainable_params": 4039488,
+      "total_params": 5208960,
+      "std_weight": 0.06,
+      "slope_weight": 0.08,
+      "style_cov_dropout": 0.0,
+      "warmup_epochs": 1,
+      "patience": 3,
+      "train_windows": 974,
+      "val_windows": 24,
+      "initial_val_loss": 0.25953,
+      "best_val_loss": 0.25051,
+      "final_train_loss": 0.22172,
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.2484,
+          "val_loss": 0.25568,
+          "lr": 6e-05
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.24266,
+          "val_loss": 0.25213,
+          "lr": 0.00012
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.23674,
+          "val_loss": 0.25051,
+          "lr": 0.0001144
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.23109,
+          "val_loss": 0.25082,
+          "lr": 9.85e-05
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.22592,
+          "val_loss": 0.25239,
+          "lr": 7.57e-05
+        },
+        {
+          "epoch": 6,
+          "train_loss": 0.22172,
+          "val_loss": 0.25396,
+          "lr": 5.03e-05
+        }
+      ]
+    },
+    "huang": {
+      "base_model": "mistralai/Timestral-5M",
+      "checkpoint_dir": "/tmp/asap_concert_v4/ckpts/touch_huang",
+      "device": "cpu",
+      "epochs_requested": 8,
+      "epochs_run": 5,
+      "best_epoch": 2,
+      "context_noise": 0.03,
+      "context_zero_prob": 0.0,
+      "freeze_early_blocks": 2,
+      "trainable_params": 4039488,
+      "total_params": 5208960,
+      "std_weight": 0.06,
+      "slope_weight": 0.08,
+      "style_cov_dropout": 0.0,
+      "warmup_epochs": 1,
+      "patience": 3,
+      "train_windows": 1496,
+      "val_windows": 16,
+      "initial_val_loss": 0.25887,
+      "best_val_loss": 0.25634,
+      "final_train_loss": 0.20167,
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.22263,
+          "val_loss": 0.25664,
+          "lr": 6e-05
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.21686,
+          "val_loss": 0.25634,
+          "lr": 0.00012
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.21157,
+          "val_loss": 0.2568,
+          "lr": 0.0001144
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.20631,
+          "val_loss": 0.25776,
+          "lr": 9.85e-05
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.20167,
+          "val_loss": 0.26043,
+          "lr": 7.57e-05
+        }
+      ]
+    }
+  }
+}

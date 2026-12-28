@@ -1,0 +1,16 @@
+{
+  "specialist": "huang",
+  "performances": 12,
+  "works": 11,
+  "mean_match_rate": 0.9217,
+  "mel_mean": 0.4745,
+  "mel_std": 0.8573,
+  "acc_mean": -0.2746,
+  "acc_std": 1.02,
+  "voicing_gap_midi": 10.49,
+  "art_mean": -0.2786,
+  "art_std": 0.3044,
+  "ioi_std": 0.1112,
+  "downbeat_vel_bias": 0.1515,
+  "cc64_mean": 0.4247
+}

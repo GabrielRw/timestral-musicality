@@ -1,0 +1,55 @@
+{
+  "base_model": "mistralai/Timestral-5M",
+  "checkpoint_dir": "/tmp/asap_concert_v4/ckpts/touch_impressionist",
+  "device": "cpu",
+  "epochs_requested": 6,
+  "epochs_run": 5,
+  "best_epoch": 2,
+  "context_noise": 0.03,
+  "context_zero_prob": 0.0,
+  "freeze_early_blocks": 0,
+  "trainable_params": 5208960,
+  "total_params": 5208960,
+  "std_weight": 0.06,
+  "slope_weight": 0.08,
+  "style_cov_dropout": 0.0,
+  "warmup_epochs": 1,
+  "patience": 3,
+  "train_windows": 2400,
+  "val_windows": 84,
+  "initial_val_loss": 0.25109,
+  "best_val_loss": 0.23958,
+  "final_train_loss": 0.19617,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.22695,
+      "val_loss": 0.24221,
+      "lr": 7.5e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.21909,
+      "val_loss": 0.23958,
+      "lr": 0.00015
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.21062,
+      "val_loss": 0.24081,
+      "lr": 0.0001364
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.20254,
+      "val_loss": 0.2427,
+      "lr": 0.0001008
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.19617,
+      "val_loss": 0.24685,
+      "lr": 5.67e-05
+    }
+  ]
+}

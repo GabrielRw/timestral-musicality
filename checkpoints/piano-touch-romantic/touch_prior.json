@@ -1,0 +1,16 @@
+{
+  "specialist": "romantic",
+  "performances": 208,
+  "works": 70,
+  "mean_match_rate": 0.9033,
+  "mel_mean": 0.3573,
+  "mel_std": 0.9374,
+  "acc_mean": -0.2565,
+  "acc_std": 1.0758,
+  "voicing_gap_midi": 8.59,
+  "art_mean": -0.2381,
+  "art_std": 0.3317,
+  "ioi_std": 0.132,
+  "downbeat_vel_bias": 0.1258,
+  "cc64_mean": 0.6704
+}

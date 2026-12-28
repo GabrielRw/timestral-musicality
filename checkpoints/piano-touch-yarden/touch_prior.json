@@ -1,0 +1,16 @@
+{
+  "specialist": "yarden",
+  "performances": 9,
+  "works": 8,
+  "mean_match_rate": 0.891,
+  "mel_mean": 0.4306,
+  "mel_std": 0.8808,
+  "acc_mean": -0.2877,
+  "acc_std": 1.0362,
+  "voicing_gap_midi": 10.06,
+  "art_mean": -0.2005,
+  "art_std": 0.3423,
+  "ioi_std": 0.1286,
+  "downbeat_vel_bias": -0.0521,
+  "cc64_mean": 0.5484
+}

@@ -37,6 +37,7 @@
 
 ### 📰 What's new
 
+* **V4 16th note piece centered touch specialists (`checkpoints/piano-touch-*`)** · Addressed the honest listening critique of V3 (where `CC64` pedal depth carried most of the difference while keystroke velocities moved under `1` unit). Moved to a **16th note grid (`step=0.25`)**, **shared piece centered dual voice velocities** (preserving real dynamic arcs and melody vs accompaniment voicing gaps), **unsmoothed finger attacks and releases**, **empirical per specialist `touch_prior.json` opening seeds**, and **direct training from `mistralai/Timestral-5M`**. Even under **100% identical `CC64` pedal**, `baroque` vs `romantic` Bach jumped **3.1x** in velocity diff (`2.94`, max `8`), Satie voicing shifted from **`+3.91` bright solo (`baroque`)** to **`+0.58` Debussy/Ravel blend (`impressionist`)**, and Yarden vs Huang Träumerei jumped **28.8x** in finger release contrast (`86.3 ms`) and **5.0x** in velocity diff (`0.85`). Watch [demo/video/mistral_same_pedal_touch_showcase.mp4](demo/video/mistral_same_pedal_touch_showcase.mp4) and explore [results/touch_v4_eval.json](results/touch_v4_eval.json).
 * **V3 4 era genre specialists & single pianist models (`checkpoints/piano-era-*`, `checkpoints/piano-yarden`, `checkpoints/piano-huang`)** · Trained a balanced `8,000` window 4 era foundation (`2,000` windows each across Baroque, Classical, Romantic, and Impressionist from `1,992` ASAP files), then selectively froze early blocks (`freeze_early_blocks=4`) to create **4 dedicated era specialists** (`baroque`, `classical`, `romantic`, `impressionist`) and **2 true single pianist specialists** (`Yarden` and `Huang`, zero multi pianist averaging). Proved why dedicated specialists outperform naive single model covariate tags (`instance_norm_stats` zeroes constant continuous covariates, variate attention is permutation equivariant, and `anchor_scale` collapses constant cold start contexts to `1e-6`). Watch [demo/video/mistral_genre_and_pianist_showcase.mp4](demo/video/mistral_genre_and_pianist_showcase.mp4) and explore [results/genre_and_pianist_v3_eval.json](results/genre_and_pianist_v3_eval.json).
 * **V2 7 channel concert pianist model (`checkpoints/piano-concert`)** · Scaled training to **174 expressive Romantic performances across 79 works** (from a `385` performance / `142` work [ASAP](https://github.com/fosfrancesco/asap-dataset) corpus with `91.4%` mean match rate and `100%` real `CC64` pedal data). Added longer memory (`context=96, horizon=32`), 4 architectural/harmonic covariates, 4 continuous style intensity covariates (to avoid averaging interpretations), learned **hand asynchrony**, learned **continuous `CC64` half pedaling**, and slow coherent phrase quantile steering. Beats zero shot `Timestral-5M` decisively on held out unseen works (`0.14205` vs `0.14647` balanced pinball, **`+17%` rubato**, **`+39%` melody velocity**, **`+49%` accompaniment velocity**).
 * **Physical piano synth (`scripts/piano_synth.py`)** · Added continuous `CC64` half pedaling damper decay (`0` to `127`), smooth velocity dependent hammer warmth, subtle sympathetic string resonance, and 3 band damped concert hall convolution reverb (`scripts/piano_reverb.py`), shared identically across every variant in all videos and audio previews.
@@ -156,6 +157,7 @@ flowchart LR
 | Path | Responsibility |
 | --- | --- |
 | `src/timestral_musicality/` | Core inference (`timestral_curves.py`), dataset alignment (`dataset.py`), piano fine tuning (`finetune_piano.py`), and trumpet adaptation (`finetune_trumpet.py`) |
+| `checkpoints/piano-touch-*` | Five V4 16th note piece centered touch specialists (`baroque`, `romantic`, `impressionist`, `yarden`, `huang`) trained directly from `mistralai/Timestral-5M` with empirical `touch_prior.json` opening seeds and unsmoothed note attacks |
 | `checkpoints/piano-era-*` | Four V3 era specialist `Timestral-5M` checkpoints (`baroque`, `classical`, `romantic`, `impressionist`) adapted from the balanced `8,000` window 4 era foundation (`freeze_early_blocks=4`) |
 | `checkpoints/piano-yarden/` | Single pianist V3 specialist trained solely on Yarden (`Schumann` Kreisleriana, `Chopin`, `Haydn`; `Schumann/Kreisleriana/4` strictly held out, zero Träumerei leakage) |
 | `checkpoints/piano-huang/` | Single pianist V3 specialist trained solely on Huang (`Liszt`, `Beethoven`, `Chopin`, `Schubert`, `Haydn`, `Bach`; beats base on held out `Beethoven/Piano_Sonatas/26-2`) |
@@ -170,6 +172,37 @@ flowchart LR
 | `docs/` | Research notes (`RESEARCH_NOTES.md`) and README visual assets (`docs/assets/`) |
 
 ## 📊 Checkpoints & benchmarks
+
+### V4 16th note piece centered touch specialists (`checkpoints/piano-touch-*`)
+
+Built after noticing that V3's biggest audible shift came from `CC64` pedal depth while keystroke velocity moved under `1` unit (`0.17` between Yarden and Huang). V4 trains each specialist **directly from `mistralai/Timestral-5M`** on a **16th note grid (`step=0.25`)** with **shared piece centered dual voice velocities**, **no velocity/articulation smoothing**, and **empirical `touch_prior.json` opening seeds** (`context_anchor=0.08`, direct voicing authority in `sheet2midi` commit `3a1649f`).
+
+**Held out 16th note benchmark** (balanced pinball loss, lower is better):
+
+| Specialist | Train / Val | Best Epoch | Zero shot 5M | V4 Specialist | Delta |
+| --- | :---: | :---: | ---: | ---: | ---: |
+| `piano-touch-baroque` | 2400 / 71 | 3 | `0.16185` | **`0.15508`** | **`-0.00677`** |
+| `piano-touch-romantic` | 2400 / 120 | 2 | `0.17617` | **`0.17212`** | **`-0.00405`** |
+| `piano-touch-impressionist` | 2400 / 84 | 2 | `0.19448` | **`0.18744`** | **`-0.00704`** |
+| `piano-touch-yarden` | 974 / 24 | 3 | `0.19639` | **`0.19496`** | **`-0.00143`** |
+| `piano-touch-huang` | 1496 / 16 | 2 | `0.19451` | `0.19615` | `+0.00164` |
+
+**Same Pedal Keystroke Proof** (100% identical deterministic `CC64` pedal, `0.00ms` unintended chord spread):
+
+| Comparison (identical pedal) | V3 `mean\|d_vel\|` | **V4 `mean\|d_vel\|`** | **V4 `mean\|d_dur\|`** | **V4 `mean\|d_onset\|`** |
+| --- | ---: | ---: | ---: | ---: |
+| Bach BWV 846: `baroque` vs `romantic` | `0.95` | **`2.94` (max `8`)** | **`41.4 ms`** | `16.8 ms` |
+| Satie: `baroque` vs `impressionist` | `2.05` | **`2.47` (max `6`)** | **`224.2 ms`** | **`54.0 ms`** |
+| Träumerei: `baroque` vs `yarden` | N/A | **`2.11` (max `5`)** | **`76.6 ms`** | `28.7 ms` |
+| Träumerei: `yarden` vs `huang` | `0.17` | **`0.85` (5.0x)** | **`86.3 ms` (28.8x)** | **`38.9 ms`** |
+
+On Satie Gymnopédie No. 1 with identical pedal, `piano-touch-baroque` projects a bright solo melody (**`+3.91`** voicing gap, `1117 ms` avg hold) while `piano-touch-impressionist` melts into a true Debussy/Ravel watercolor blend (**`+0.58`** voicing gap, `893 ms` avg hold). On Träumerei with identical pedal, `piano-touch-yarden` sings with lush connected finger legato (`1067 ms` avg hold) vs `piano-touch-huang`'s crisper virtuoso release (`981 ms`).
+
+* **Video**: [demo/video/mistral_same_pedal_touch_showcase.mp4](demo/video/mistral_same_pedal_touch_showcase.mp4)
+* **Bach Same Pedal**: [Baroque](demo/audio/bach_touch_baroque_samepedal.mp3) · [Romantic](demo/audio/bach_touch_romantic_samepedal.mp3)
+* **Träumerei Same Pedal**: [Baroque](demo/audio/traumerei_touch_baroque_samepedal.mp3) · [Yarden](demo/audio/traumerei_touch_yarden_samepedal.mp3) · [Huang](demo/audio/traumerei_touch_huang_samepedal.mp3)
+* **Satie Same Pedal**: [Baroque](demo/audio/satie_touch_baroque_samepedal.mp3) · [Impressionist](demo/audio/satie_touch_impressionist_samepedal.mp3)
+* **Evaluation JSON**: [results/touch_v4_eval.json](results/touch_v4_eval.json)
 
 ### V3 4 era genre specialists & single pianist models
 

@@ -1,0 +1,55 @@
+{
+  "base_model": "mistralai/Timestral-5M",
+  "checkpoint_dir": "/tmp/asap_concert_v4/ckpts/touch_huang",
+  "device": "cpu",
+  "epochs_requested": 8,
+  "epochs_run": 5,
+  "best_epoch": 2,
+  "context_noise": 0.03,
+  "context_zero_prob": 0.0,
+  "freeze_early_blocks": 2,
+  "trainable_params": 4039488,
+  "total_params": 5208960,
+  "std_weight": 0.06,
+  "slope_weight": 0.08,
+  "style_cov_dropout": 0.0,
+  "warmup_epochs": 1,
+  "patience": 3,
+  "train_windows": 1496,
+  "val_windows": 16,
+  "initial_val_loss": 0.25887,
+  "best_val_loss": 0.25634,
+  "final_train_loss": 0.20167,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.22263,
+      "val_loss": 0.25664,
+      "lr": 6e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.21686,
+      "val_loss": 0.25634,
+      "lr": 0.00012
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.21157,
+      "val_loss": 0.2568,
+      "lr": 0.0001144
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.20631,
+      "val_loss": 0.25776,
+      "lr": 9.85e-05
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.20167,
+      "val_loss": 0.26043,
+      "lr": 7.57e-05
+    }
+  ]
+}

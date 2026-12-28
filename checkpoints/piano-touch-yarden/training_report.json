@@ -1,0 +1,61 @@
+{
+  "base_model": "mistralai/Timestral-5M",
+  "checkpoint_dir": "/tmp/asap_concert_v4/ckpts/touch_yarden",
+  "device": "cpu",
+  "epochs_requested": 8,
+  "epochs_run": 6,
+  "best_epoch": 3,
+  "context_noise": 0.03,
+  "context_zero_prob": 0.0,
+  "freeze_early_blocks": 2,
+  "trainable_params": 4039488,
+  "total_params": 5208960,
+  "std_weight": 0.06,
+  "slope_weight": 0.08,
+  "style_cov_dropout": 0.0,
+  "warmup_epochs": 1,
+  "patience": 3,
+  "train_windows": 974,
+  "val_windows": 24,
+  "initial_val_loss": 0.25953,
+  "best_val_loss": 0.25051,
+  "final_train_loss": 0.22172,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.2484,
+      "val_loss": 0.25568,
+      "lr": 6e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.24266,
+      "val_loss": 0.25213,
+      "lr": 0.00012
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.23674,
+      "val_loss": 0.25051,
+      "lr": 0.0001144
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.23109,
+      "val_loss": 0.25082,
+      "lr": 9.85e-05
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.22592,
+      "val_loss": 0.25239,
+      "lr": 7.57e-05
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.22172,
+      "val_loss": 0.25396,
+      "lr": 5.03e-05
+    }
+  ]
+}
