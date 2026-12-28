@@ -1,0 +1,55 @@
+{
+  "base_model": "/tmp/asap_concert_v3/ckpts/v3_multigenre",
+  "checkpoint_dir": "/tmp/asap_concert_v3/ckpts/era_romantic",
+  "device": "cpu",
+  "epochs_requested": 6,
+  "epochs_run": 5,
+  "best_epoch": 2,
+  "context_noise": 0.03,
+  "context_zero_prob": 0.0,
+  "freeze_early_blocks": 4,
+  "trainable_params": 2895744,
+  "total_params": 5208960,
+  "std_weight": 0.05,
+  "slope_weight": 0.06,
+  "style_cov_dropout": 0.0,
+  "warmup_epochs": 1,
+  "patience": 3,
+  "train_windows": 2000,
+  "val_windows": 120,
+  "initial_val_loss": 0.18914,
+  "best_val_loss": 0.18859,
+  "final_train_loss": 0.19553,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.2002,
+      "val_loss": 0.18862,
+      "lr": 4e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.19921,
+      "val_loss": 0.18859,
+      "lr": 8e-05
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.19781,
+      "val_loss": 0.18883,
+      "lr": 7.27e-05
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.19648,
+      "val_loss": 0.18916,
+      "lr": 5.37e-05
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.19553,
+      "val_loss": 0.18927,
+      "lr": 3.03e-05
+    }
+  ]
+}

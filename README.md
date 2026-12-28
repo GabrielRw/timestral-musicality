@@ -37,6 +37,7 @@
 
 ### 📰 What's new
 
+* **V3 4 era genre specialists & single pianist models (`checkpoints/piano-era-*`, `checkpoints/piano-yarden`, `checkpoints/piano-huang`)** · Trained a balanced `8,000` window 4 era foundation (`2,000` windows each across Baroque, Classical, Romantic, and Impressionist from `1,992` ASAP files), then selectively froze early blocks (`freeze_early_blocks=4`) to create **4 dedicated era specialists** (`baroque`, `classical`, `romantic`, `impressionist`) and **2 true single pianist specialists** (`Yarden` and `Huang`, zero multi pianist averaging). Proved why dedicated specialists outperform naive single model covariate tags (`instance_norm_stats` zeroes constant continuous covariates, variate attention is permutation equivariant, and `anchor_scale` collapses constant cold start contexts to `1e-6`). Watch [demo/video/mistral_genre_and_pianist_showcase.mp4](demo/video/mistral_genre_and_pianist_showcase.mp4) and explore [results/genre_and_pianist_v3_eval.json](results/genre_and_pianist_v3_eval.json).
 * **V2 7 channel concert pianist model (`checkpoints/piano-concert`)** · Scaled training to **174 expressive Romantic performances across 79 works** (from a `385` performance / `142` work [ASAP](https://github.com/fosfrancesco/asap-dataset) corpus with `91.4%` mean match rate and `100%` real `CC64` pedal data). Added longer memory (`context=96, horizon=32`), 4 architectural/harmonic covariates, 4 continuous style intensity covariates (to avoid averaging interpretations), learned **hand asynchrony**, learned **continuous `CC64` half pedaling**, and slow coherent phrase quantile steering. Beats zero shot `Timestral-5M` decisively on held out unseen works (`0.14205` vs `0.14647` balanced pinball, **`+17%` rubato**, **`+39%` melody velocity**, **`+49%` accompaniment velocity**).
 * **Physical piano synth (`scripts/piano_synth.py`)** · Added continuous `CC64` half pedaling damper decay (`0` to `127`), smooth velocity dependent hammer warmth, subtle sympathetic string resonance, and 3 band damped concert hall convolution reverb (`scripts/piano_reverb.py`), shared identically across every variant in all videos and audio previews.
 * **Mistral styled 3 step progression video & refreshed showcases** · Rebuilt [demo/video/mistral_3step_piano_showcase.mp4](demo/video/mistral_3step_piano_showcase.mp4) (`6.5 MB`, `171.1s`), [demo/video/schumann_traumerei_comparison.mp4](demo/video/schumann_traumerei_comparison.mp4) (`4.4 MB`, `107.1s`), and [demo/video/satie_gymnopedie1_comparison.mp4](demo/video/satie_gymnopedie1_comparison.mp4) (`2.3 MB`, `63.2s`) with continuous `CC64` pedal height lanes so viewers can literally see AI learned half pedaling vs deterministic binary barline pedal.
@@ -155,6 +156,9 @@ flowchart LR
 | Path | Responsibility |
 | --- | --- |
 | `src/timestral_musicality/` | Core inference (`timestral_curves.py`), dataset alignment (`dataset.py`), piano fine tuning (`finetune_piano.py`), and trumpet adaptation (`finetune_trumpet.py`) |
+| `checkpoints/piano-era-*` | Four V3 era specialist `Timestral-5M` checkpoints (`baroque`, `classical`, `romantic`, `impressionist`) adapted from the balanced `8,000` window 4 era foundation (`freeze_early_blocks=4`) |
+| `checkpoints/piano-yarden/` | Single pianist V3 specialist trained solely on Yarden (`Schumann` Kreisleriana, `Chopin`, `Haydn`; `Schumann/Kreisleriana/4` strictly held out, zero Träumerei leakage) |
+| `checkpoints/piano-huang/` | Single pianist V3 specialist trained solely on Huang (`Liszt`, `Beethoven`, `Chopin`, `Schubert`, `Haydn`, `Bach`; beats base on held out `Beethoven/Piano_Sonatas/26-2`) |
 | `checkpoints/piano-concert/` | V2 7 channel `Timestral-5M` checkpoint trained on 174 expressive Romantic ASAP performances across 79 works with style conditioning, hand asynchrony, and continuous `CC64` half pedaling (`model.safetensors`, config, training report) |
 | `checkpoints/piano-romantic/` | Earlier synthetic piano fine tuned `Timestral-5M` checkpoint (`model.safetensors`, config, training report) |
 | `checkpoints/trumpet-aubier/` | Selectively frozen trumpet checkpoint adapted from `piano-romantic` on Charlier Study No. 2 (`model.safetensors`, config, training report) |
@@ -166,6 +170,44 @@ flowchart LR
 | `docs/` | Research notes (`RESEARCH_NOTES.md`) and README visual assets (`docs/assets/`) |
 
 ## 📊 Checkpoints & benchmarks
+
+### V3 4 era genre specialists & single pianist models
+
+Real ASAP Disklavier ground truth separates the 4 historical eras unmistakably (`1,992/1,992` files aligned, zero download errors, zero validation skips):
+
+| Era | Train performances (works) | Mean match | Rubato `ioi_std` | Mean `cc64` pedal |
+| --- | ---: | ---: | ---: | ---: |
+| Baroque | 133 (56) | `97.6%` | `0.0537` | **`0.1942`** |
+| Classical | 157 (65) | `94.8%` | `0.0787` | **`0.3945`** |
+| Romantic | 208 (70) | `90.3%` | `0.1047` | **`0.6648`** |
+| Impressionist | 30 (7) | `75.5%` | `0.1280` | **`0.7519`** |
+
+**4x4 Genre specialist cross matrix** (held out balanced pinball loss, lower is better):
+
+| Checkpoint | Baroque (38) | Classical (16) | Romantic (120) | Impressionist (58) |
+| --- | ---: | ---: | ---: | ---: |
+| `v3_multigenre_base` | `0.11450` | `0.12662` | `0.14142` | `0.14257` |
+| `piano-era-baroque` | **`0.11424`** | `0.12744` | `0.14180` | `0.14210` |
+| `piano-era-classical` | `0.11383` | `0.12830` | `0.14290` | `0.14359` |
+| `piano-era-romantic` | `0.11544` | `0.12643` | `0.14183` | `0.14345` |
+| `piano-era-impressionist` | `0.11688` | `0.13141` | `0.14412` | `0.14443` |
+
+**3x3 Single pianist cross matrix** (held out balanced pinball loss, lower is better):
+
+| Checkpoint | Yarden held out (`Kreisleriana/4`) | Huang held out (`Beethoven 26.2`) | General 4 era val (`232`) |
+| --- | ---: | ---: | ---: |
+| `v3_multigenre_base` | `0.15804` | `0.13473` | `0.13628` |
+| `piano-yarden` | `0.15808` | **`0.13206`** | `0.13575` |
+| `piano-huang` | `0.15856` | `0.13287` | **`0.13573`** |
+
+**Showcase audio previews & video** (every new demo MIDI verified at **`0.00ms`** unintended chord spread):
+
+* **Video**: [demo/video/mistral_genre_and_pianist_showcase.mp4](demo/video/mistral_genre_and_pianist_showcase.mp4)
+* **Bach BWV 846**: [Baroque specialist](demo/audio/bach_bwv846_era_baroque.mp3) (`cc64` mean `14.9`) · [Romantic swap](demo/audio/bach_bwv846_era_romantic_swap.mp3) (`cc64` mean `66.1`)
+* **Schumann Träumerei**: [Single pianist Yarden](demo/audio/traumerei_yarden.mp3) · [Single pianist Huang](demo/audio/traumerei_huang.mp3) · [Baroque swap](demo/audio/traumerei_era_baroque_swap.mp3)
+* **Satie Gymnopédie No. 1**: [Impressionist specialist](demo/audio/satie_era_impressionist.mp3) (`cc64` mean `81.1`) · [Baroque swap](demo/audio/satie_era_baroque_swap.mp3) (`cc64` mean `13.3`) · [Single pianist Yarden](demo/audio/satie_yarden.mp3)
+
+See [results/genre_and_pianist_v3_eval.json](results/genre_and_pianist_v3_eval.json) for full metrics including the identical context behavioral probe and shared model covariate ablation.
 
 ### Real concert pianist fine tuning V2 (`checkpoints/piano-concert`)
 

@@ -1,0 +1,55 @@
+{
+  "base_model": "/tmp/asap_concert_v3/ckpts/v3_multigenre",
+  "checkpoint_dir": "/tmp/asap_concert_v3/ckpts/v3_yarden",
+  "device": "cpu",
+  "epochs_requested": 8,
+  "epochs_run": 5,
+  "best_epoch": 1,
+  "context_noise": 0.03,
+  "context_zero_prob": 0.0,
+  "freeze_early_blocks": 4,
+  "trainable_params": 2895744,
+  "total_params": 5208960,
+  "std_weight": 0.05,
+  "slope_weight": 0.06,
+  "style_cov_dropout": 0.0,
+  "warmup_epochs": 1,
+  "patience": 4,
+  "train_windows": 680,
+  "val_windows": 13,
+  "initial_val_loss": 0.21612,
+  "best_val_loss": 0.21607,
+  "final_train_loss": 0.20405,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.20921,
+      "val_loss": 0.21607,
+      "lr": 3e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.20779,
+      "val_loss": 0.2162,
+      "lr": 6e-05
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.20627,
+      "val_loss": 0.21625,
+      "lr": 5.72e-05
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.20504,
+      "val_loss": 0.21631,
+      "lr": 4.93e-05
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.20405,
+      "val_loss": 0.21644,
+      "lr": 3.78e-05
+    }
+  ]
+}

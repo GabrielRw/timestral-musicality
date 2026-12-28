@@ -144,9 +144,21 @@ def main() -> None:
     model_zs = load_timestral_forecaster("timestral-5m", device="cpu")
     ckpt_piano = root / "checkpoints" / "piano-romantic"
     ckpt_concert = root / "checkpoints" / "piano-concert"
+    ckpt_baroque = root / "checkpoints" / "piano-era-baroque"
+    ckpt_classical = root / "checkpoints" / "piano-era-classical"
+    ckpt_era_romantic = root / "checkpoints" / "piano-era-romantic"
+    ckpt_impressionist = root / "checkpoints" / "piano-era-impressionist"
+    ckpt_yarden = root / "checkpoints" / "piano-yarden"
+    ckpt_huang = root / "checkpoints" / "piano-huang"
     ckpt_trumpet = root / "checkpoints" / "trumpet-aubier"
     model_ft = load_timestral_forecaster(str(ckpt_piano), device="cpu")
     model_concert = load_timestral_forecaster(str(ckpt_concert), device="cpu") if ckpt_concert.is_dir() else None
+    model_baroque = load_timestral_forecaster(str(ckpt_baroque), device="cpu") if ckpt_baroque.is_dir() else None
+    model_classical = load_timestral_forecaster(str(ckpt_classical), device="cpu") if ckpt_classical.is_dir() else None
+    model_era_romantic = load_timestral_forecaster(str(ckpt_era_romantic), device="cpu") if ckpt_era_romantic.is_dir() else None
+    model_impressionist = load_timestral_forecaster(str(ckpt_impressionist), device="cpu") if ckpt_impressionist.is_dir() else None
+    model_yarden = load_timestral_forecaster(str(ckpt_yarden), device="cpu") if ckpt_yarden.is_dir() else None
+    model_huang = load_timestral_forecaster(str(ckpt_huang), device="cpu") if ckpt_huang.is_dir() else None
     model_tpt = load_timestral_forecaster(str(ckpt_trumpet), device="cpu") if ckpt_trumpet.is_dir() else model_ft
     charlier_full = import_charlier_js(tb / "assets/charlier-study2.js", "2")
     charlier_open = slice_score_measures(charlier_full, max_measure=16)
@@ -238,6 +250,72 @@ def main() -> None:
         ]
         if inst == "piano" and model_concert is not None:
             variants.append(("finetuned_concert", str(ckpt_concert), model_concert, 0.5, 1, concert_kw))
+        if inst == "piano" and key == "bach_bwv846":
+            if model_baroque is not None:
+                variants.append(("era_baroque", str(ckpt_baroque), model_baroque, 0.5, 0, {
+                    **concert_kw,
+                    "curve_genre": "baroque",
+                    "curve_rubato": 0.90,
+                    "curve_phrase_intensity": 0.30,
+                }))
+            if model_era_romantic is not None:
+                variants.append(("era_romantic", str(ckpt_era_romantic), model_era_romantic, 0.5, 2, {
+                    **concert_kw,
+                    "curve_genre": "romantic",
+                    "curve_rubato": 1.45,
+                    "curve_phrase_intensity": 0.70,
+                }))
+        if inst == "piano" and key == "traumerei":
+            if model_era_romantic is not None:
+                variants.append(("era_romantic", str(ckpt_era_romantic), model_era_romantic, 0.5, 2, {
+                    **concert_kw,
+                    "curve_genre": "romantic",
+                    "curve_rubato": 1.40,
+                    "curve_phrase_intensity": 0.65,
+                }))
+            if model_baroque is not None:
+                variants.append(("era_baroque", str(ckpt_baroque), model_baroque, 0.5, 0, {
+                    **concert_kw,
+                    "curve_genre": "baroque",
+                    "curve_rubato": 0.85,
+                    "curve_phrase_intensity": 0.25,
+                }))
+            if model_yarden is not None:
+                variants.append(("yarden_romantic", str(ckpt_yarden), model_yarden, 0.5, 2, {
+                    **concert_kw,
+                    "curve_genre": "romantic",
+                    "curve_rubato": 1.45,
+                    "curve_phrase_intensity": 0.75,
+                }))
+            if model_huang is not None:
+                variants.append(("huang_romantic", str(ckpt_huang), model_huang, 0.5, 2, {
+                    **concert_kw,
+                    "curve_genre": "romantic",
+                    "curve_rubato": 1.35,
+                    "curve_phrase_intensity": 0.68,
+                }))
+        if inst == "piano" and key == "satie_gym1":
+            if model_impressionist is not None:
+                variants.append(("era_impressionist", str(ckpt_impressionist), model_impressionist, 0.5, 3, {
+                    **concert_kw,
+                    "curve_genre": "impressionist",
+                    "curve_rubato": 1.25,
+                    "curve_phrase_intensity": 0.60,
+                }))
+            if model_baroque is not None:
+                variants.append(("era_baroque", str(ckpt_baroque), model_baroque, 0.5, 0, {
+                    **concert_kw,
+                    "curve_genre": "baroque",
+                    "curve_rubato": 0.85,
+                    "curve_phrase_intensity": 0.25,
+                }))
+            if model_yarden is not None:
+                variants.append(("yarden_impressionist", str(ckpt_yarden), model_yarden, 0.5, 3, {
+                    **concert_kw,
+                    "curve_genre": "impressionist",
+                    "curve_rubato": 1.30,
+                    "curve_phrase_intensity": 0.65,
+                }))
         if inst == "trumpet":
             variants.append(("finetuned_trumpet", str(ckpt_trumpet), model_tpt, 0.5, 1, human_kw))
         score_out: dict = {"title": title, "instrument": inst, "variants": {}}

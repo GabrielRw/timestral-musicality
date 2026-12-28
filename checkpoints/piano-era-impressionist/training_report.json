@@ -1,0 +1,43 @@
+{
+  "base_model": "/tmp/asap_concert_v3/ckpts/v3_multigenre",
+  "checkpoint_dir": "/tmp/asap_concert_v3/ckpts/era_impressionist",
+  "device": "cpu",
+  "epochs_requested": 6,
+  "epochs_run": 3,
+  "best_epoch": 0,
+  "context_noise": 0.03,
+  "context_zero_prob": 0.0,
+  "freeze_early_blocks": 4,
+  "trainable_params": 2895744,
+  "total_params": 5208960,
+  "std_weight": 0.05,
+  "slope_weight": 0.06,
+  "style_cov_dropout": 0.0,
+  "warmup_epochs": 1,
+  "patience": 3,
+  "train_windows": 2000,
+  "val_windows": 58,
+  "initial_val_loss": 0.18564,
+  "best_val_loss": 0.18564,
+  "final_train_loss": 0.19014,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.19407,
+      "val_loss": 0.1859,
+      "lr": 4e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.19224,
+      "val_loss": 0.1865,
+      "lr": 8e-05
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.19014,
+      "val_loss": 0.18711,
+      "lr": 7.27e-05
+    }
+  ]
+}

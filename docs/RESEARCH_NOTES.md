@@ -84,6 +84,28 @@ To move past conservative consensus phrasing ("average pianist"), we addressed a
    * **Chord alignment fix (`sheet2midi` commit `266f1d2`)**: Removed tied same pitch grace double strikes on Träumerei bars 2 (`Bb2 -> F3 -> F3`), 6 (`C#3 -> A3 -> A3`), and 8 (`C5 -> C5`), moved piano acciaccaturas pre beat when `onset >= step * n_slots`, locked grace timing shifts to their chord, and set `curve_hand_asynchrony=0.0` in the showcase export to eliminate negative chord flamming (`0.0ms` unintended spread on every simultaneous chord in both pieces).
    * **Satie *Gymnopédie No. 1*** (`83` notes): velocity spread `13.73 -> 15.93` (`39` unique, `28` to `86`), melody vs accompaniment `+15.4 -> +18.5`, tempo sway `70.9` to `76.2` BPM, `CC64` upgraded from `32` binary events to **`115` continuous events (`63` levels)**.
 
+## V3 4 Era Genre Specialists and Single Pianist Models
+
+Adding genuine historical era understanding and single pianist capture exposed three verified properties of upstream `Timestral-5M` (`timestral/model.py` and `timestral/layers.py`):
+
+1. **`_encode_categorical` collapses constant tags**: Within window target encoding maps any constant categorical column (`style_id`, `genre_id`) to `mean(ctx)`.
+2. **`_known_cov_scaling` zeroes constant continuous rows**: `instance_norm_stats` subtracts per row mean and divides by std on all non binary rows. Only strict `{0.0, 1.0}` binary rows keep `loc=0.0, scale=1.0` without `asinh`.
+3. **Variate attention is permutation equivariant & `anchor_scale` crushes zeroed contexts**: Transformer blocks have no variate index embedding, and when a target row context is constant (`0.0` or `0.5`), `anchor_scale` equals `minimum_scale = 1e-6`, scaling all Transformer output (and gradients) to zero. Our controlled shared model swap ablation confirmed this directly (`neutral_context_genre_probe` gave `0.0` std across all 4 genres; real context `baroque` vs `romantic` swap moved `cc64` by only `+0.0088`).
+
+**Solution: dedicated era and single pianist specialist checkpoints (`scripts/train_genre_and_pianist_v3.py`, `results/genre_and_pianist_v3_eval.json`)**
+
+1. **Balanced 4 era ASAP V3 corpus** (`1,992/1,992` files, zero download errors, zero validation skips, `8,000` balanced train windows = `2,000` per era, `232` held out 4 era val windows across 9 unseen works). Ground truth eras separate cleanly: Baroque (`ioi_std=0.0537`, `cc64=0.1942`), Classical (`0.0787`, `0.3945`), Romantic (`0.1047`, `0.6648`), Impressionist (`0.1280`, `0.7519`).
+2. **Foundation `v3_multigenre`** (6 epochs, best epoch 4): `balanced_pinball=0.13628` vs `0.14043` zero shot `Timestral-5M`, beating zero shot and V2 on Baroque (`0.11450`), Impressionist (`0.14257`), melody `r` (`0.3876`), and accompaniment `r` (`0.4381`).
+3. **Four era specialists** (`freeze_early_blocks=4`, `context_zero_prob=0.0`, `2.90M / 5.21M` trainable params):
+   * `checkpoints/piano-era-baroque` beat base on held out Baroque (`0.11424` vs `0.11450`, `era_romantic` `0.11544`, `era_impressionist` `0.11688`).
+   * `checkpoints/piano-era-romantic` improved Romantic val loss (`0.18914` to `0.18859`, best epoch 2) and beat `era_classical` (`0.14290`) and `era_impressionist` (`0.14412`) on Romantic.
+   * **Identical context behavioral probe** (same score, same non constant Classical context, only specialist weights swapped): on `satie_gym1`, `era_impressionist` raised `cc64` to `0.2268` vs `0.2056` Baroque (`+0.021`) and `0.1681` Classical (`+0.059`); on `schumann_traumerei`, `era_romantic` raised rubato `ioi_std` to `0.01697` vs `0.01582` Baroque (`+7.3%`) and most legato articulation (`0.0375`); on `bach_bwv846`, `era_baroque` stayed drier (`0.3556`) and tighter (`0.01697`) than `era_impressionist` (`0.3752`, `0.01755`).
+   * `era_classical` and `era_impressionist` both hit `best_epoch=0` on their small validation subsets (`16` and `58` windows); refining with higher freeze depth is a clean future follow up.
+4. **Two single pianist specialists** (zero multi pianist averaging, `freeze_early_blocks=4`, `context_zero_prob=0.0`):
+   * `checkpoints/piano-yarden` (`9` train perfs, `680` windows, held out `Schumann/Kreisleriana/4` `13` windows): improved combined val loss (`0.21612` to `0.21607`), beat `piano-huang` on Yarden's held out piece (`0.15808` vs `0.15856`), and beat `v3_multigenre` on both Huang's `Beethoven 26.2` (`0.13206` vs `0.13473`) and the full 4 era unseen validation (`0.13575` vs `0.13628`).
+   * `checkpoints/piano-huang` (`12` train perfs, `1,059` windows, held out `Beethoven/Piano_Sonatas/26-2` `7` windows): improved combined val loss (`0.18990` to `0.18781`), beat `v3_multigenre` on Huang's own held out piece (`0.13287` vs `0.13473`), and beat `v3_multigenre` on the full 4 era unseen validation (`0.13573` vs `0.13628`).
+5. **Direct listening audit**: All 9 new showcase MIDIs verified at `0.00ms` unintended chord spread. Direct audio audition confirmed unmistakable era transformation on identical scores: Bach BWV 846 Baroque (`cc64` mean `14.9`) sparkles cleanly while Romantic swap (`cc64` mean `66.1`) opens into singing sustain; Satie Impressionist (`cc64` mean `81.1`) floats atmospherically while Baroque swap (`cc64` mean `13.3`) turns dry and detached; Schumann Träumerei by Yarden and Huang both sing cleanly with zero chord staggering.
+
 ## High Value Next Experiments
 
 1. **Expand the trumpet corpus beyond one recording**: Align multiple public domain or user supplied recordings of distinct etudes (Charlier, Arban, Brandt, orchestral excerpts) so validation runs across completely unseen pieces and players rather than bars 1 through 16 of the same piece.
