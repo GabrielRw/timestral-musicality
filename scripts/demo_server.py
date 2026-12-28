@@ -44,7 +44,8 @@ class DemoHandler(BaseHTTPRequestHandler):
             self._send_file(DEMO_DIR / "trumpet_synth_demo.html", "text/html; charset=utf-8")
             return
         if route == "/demo_data.json":
-            self._send_file(DEMO_DIR / "trumpet_demo_data.json", "application/json; charset=utf-8")
+            res_json = REPO_DIR / "results" / "trumpet_demo_data.json"
+            self._send_file(res_json if res_json.is_file() else DEMO_DIR / "trumpet_demo_data.json", "application/json; charset=utf-8")
             return
         if route == "/aubier_calibration.json":
             self._send_file(DEMO_DIR / "aubier_charlier2_calibration.json", "application/json; charset=utf-8")

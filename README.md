@@ -13,15 +13,52 @@ The core idea is to repurpose a compact 5M parameter time series forecaster (`Ti
 ## What Is Included
 
 * `src/timestral_musicality/`: core inference (`timestral_curves.py`), dataset preparation (`dataset.py`), piano fine tuning (`finetune_piano.py`), and trumpet fine tuning (`finetune_trumpet.py`).
+* `examples/`: committed score fixtures for Satie Gymnopedie No. 1 (`satie_gymnopedie_1.json`), Bach Prelude in C BWV 846 (`bach_prelude_c_bwv846.json`), polyphonic piano (`piano_polyphonic.musicxml`), and expressive trumpet (`solo_trumpet_expressive.json`).
 * `checkpoints/piano-romantic/`: fine tuned `Timestral-5M` checkpoint trained on classical and romantic piano performance windows (20 MB `model.safetensors`, config, and training report).
 * `checkpoints/trumpet-aubier/`: fine tuned `Timestral-5M` checkpoint adapted from the piano checkpoint using selective freezing (last two transformer blocks plus prediction head) on Charlier Study No. 2 bars 17 through 75 (20 MB `model.safetensors`, config, and training report).
 * `data/trumpet_charlier2/`: derived JSONL feature windows and normalization stats (`train.jsonl`, `val.jsonl`, `stats.json`). No copyrighted raw audio is committed.
 * `results/`: evaluation JSONs including `trumpet_timestral_eval.json`, `demo_data.json`, and `trumpet_demo_data.json`.
-* `scripts/`: benchmarking, demo export, comparison video rendering, and local demo server scripts.
-* `demo/`: interactive browser demo (`timestral_ab_demo.html`), generated MIDI comparisons, MP3 previews, and MP4 side by side comparison videos for Bach BWV 846 and Satie Gymnopedie No. 1.
-* `docs/RESEARCH_NOTES.md`: findings, honest evaluation caveats, and next experiments for continuing this work.
+* `scripts/`: benchmarking, demo export (`export_trumpet_demo.py`), comparison video rendering (`render_satie_comparison_video.py`, `render_piano_comparison_video.py`), and local demo server (`demo_server.py`).
+* `demo/`: interactive A/B Studio (`trumpet_synth_demo.html`) with Satie, Bach, polyphonic piano, Charlier Study No. 2, and expressive trumpet tabs (plus WebAudio piano fallback when local Salamander samples are absent), legacy `timestral_ab_demo.html`, generated MIDI comparisons (`demo/midi/`), MP3 previews (`demo/audio/`), and MP4 comparison videos (`demo/video/`).
+* `docs/RESEARCH_NOTES.md`: findings, honest evaluation caveats, Satie musicality experiments, and next experiments for continuing this work.
 
 ## Key Results
+
+### Satie Gymnopedie No. 1 (Piano Musicality and Expressive Amplification)
+
+Full 16 bar comparison (3/4, 74 BPM, 83 notes, rendered with Yamaha C5 Salamander Grand Piano and identical syncopated CC64 pedaling across all variants):
+
+| Metric (16 bars) | Without Timestral | Fine Tuned Romantic | Fine Tuned Expressive |
+| --- | --- | --- | --- |
+| Velocity range (unique) | 38 to 66 (9) | 34 to 74 (28) | 22 to 80 (34) |
+| Velocity spread (std) | `10.90` | `13.15` | `16.92` |
+| Melody vs accompaniment | `+4.5` | `+6.6` | `+16.3` |
+| Tempo breathing (BPM) | `74.0` (fixed) | `74.0` (fixed) | `66.8` to `86.3` (82 events) |
+| Total duration | `38.92s` | `39.02s` | `39.22s` |
+| CC64 sustain pedal | 32 events (identical) | 32 events (identical) | 32 events (identical) |
+| CC11 expression events | 132 | 144 | 125 |
+
+Five targeted musicality upgrades power the `finetuned_expressive` preset:
+
+1. **Polyphonic top voice tracking**: `extract_rich_covariates()` tracks the highest sounding pitch per onset so left hand chords no longer inject sawtooth jumps into melodic pitch, interval, and harmonic tension covariates.
+2. **Deterministic quantile envelope expansion**: `quantile_boost` expands Timestral `q50` phrase deviations into its own predicted `q10` to `q90` uncertainty band instead of collapsing toward flat medians, with optional subtle AR(1) micro variation.
+3. **Zero mean tempo preserving rubato**: `tempo_rubato_multipliers()` removes the global mean of `log_ioi_ratio` before scaling tempo (widened to 0.82 to 1.18 with finer 0.35 BPM emission), keeping total duration within 0.3 seconds of written tempo on Satie instead of rushing.
+4. **Earlier rolling inference start**: `init_context` allows rolling Timestral inference to begin after 12 steps (bar 2) instead of waiting 32 steps (bar 5).
+5. **Grand staff melody weighting**: in expressive grand staff piano mode, Timestral velocity residuals weight 1.20x onto the right hand melody staff and 0.50x onto the left hand accompaniment staff.
+
+Listen and watch the Satie comparison:
+
+* Video: [satie_gymnopedie1_comparison.mp4](demo/video/satie_gymnopedie1_comparison.mp4) (3 variant comparison, bars 3 to 9)
+* Audio previews: [satie_without_timestral.mp3](demo/audio/satie_without_timestral.mp3), [satie_finetuned_romantic.mp3](demo/audio/satie_finetuned_romantic.mp3), [satie_finetuned_expressive.mp3](demo/audio/satie_finetuned_expressive.mp3)
+* MIDIs: `demo/midi/satie_gym1_*.mid`
+
+Run the interactive A/B Studio locally:
+
+```bash
+python3 scripts/demo_server.py
+```
+
+Then open `http://127.0.0.1:8765/demo.html` to switch live between Satie, Bach, polyphonic piano, Charlier Study No. 2, and every Timestral variant.
 
 ### Piano Fine Tuning (`checkpoints/piano-romantic`)
 

@@ -18,9 +18,10 @@ DEMO_DIR = REPO_DIR / "demo"
 ARTIFACT_DIR = DEMO_DIR / "video"
 SALAMANDER_DIR = Path(os.environ.get("SALAMANDER_DIR", str(REPO_DIR / "local_audio" / "salamander")))
 DATA_PATH = REPO_DIR / "results" / "trumpet_demo_data.json"
-WAV_PATH = DEMO_DIR / "bach_comparison_audio.wav"
-MP3_BASE_PATH = DEMO_DIR / "bach_without_timestral.mp3"
-MP3_ROM_PATH = DEMO_DIR / "bach_finetuned_romantic.mp3"
+WAV_PATH = Path("/tmp/bach_comparison_audio.wav")
+AUDIO_DIR = DEMO_DIR / "audio"
+MP3_BASE_PATH = AUDIO_DIR / "bach_without_timestral.mp3"
+MP3_ROM_PATH = AUDIO_DIR / "bach_finetuned_romantic.mp3"
 MP4_PATH = ARTIFACT_DIR / "bach_bwv846_comparison.mp4"
 
 W, H = 1280, 720

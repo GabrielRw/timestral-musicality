@@ -110,23 +110,35 @@ def serialize_perf(perf, base_notes_sec: list[float] | None, info: dict) -> dict
 def main() -> None:
     import os
     root = pathlib.Path(__file__).resolve().parents[1]
+    local_examples = root / "examples"
     repo = pathlib.Path(os.environ.get("SHEET2MIDI_DIR", str(root.parent / "sheet2midi")))
+    examples_dir = local_examples if local_examples.is_dir() else (repo / "examples")
     tb = pathlib.Path(os.environ.get("TROMPETBOX_DIR", str(root.parent / "TrompetBox")))
-    out_dir = root / "demo"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    midi_dir = root / "demo" / "midi"
+    midi_dir.mkdir(parents=True, exist_ok=True)
+    results_dir = root / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
 
     model_zs = load_timestral_forecaster("timestral-5m", device="cpu")
-    ckpt_dir = pathlib.Path(__file__).resolve().parents[1] / "checkpoints" / "piano-romantic"
-    model_ft = load_timestral_forecaster(str(ckpt_dir), device="cpu")
+    ckpt_piano = root / "checkpoints" / "piano-romantic"
+    ckpt_trumpet = root / "checkpoints" / "trumpet-aubier"
+    model_ft = load_timestral_forecaster(str(ckpt_piano), device="cpu")
+    model_tpt = load_timestral_forecaster(str(ckpt_trumpet), device="cpu") if ckpt_trumpet.is_dir() else model_ft
     charlier_full = import_charlier_js(tb / "assets/charlier-study2.js", "2")
     charlier_open = slice_score_measures(charlier_full, max_measure=16)
 
+    def _example(name: str) -> pathlib.Path:
+        cand = examples_dir / name
+        if cand.is_file():
+            return cand
+        return repo / "examples" / name
+
     specs = [
-        ("bach_bwv846", "Bach Prelude in C (BWV 846, 19 bars)", "piano", ScoreIR.load_json(repo / "examples/bach_prelude_c_bwv846.json")),
-        ("satie_gym1", "Satie Gymnopedie No. 1 (16 bars)", "piano", ScoreIR.load_json(repo / "examples/satie_gymnopedie_1.json")),
-        ("piano_fixture", "Polyphonic Piano Study", "piano", load_musicxml(repo / "examples/piano_polyphonic.musicxml")),
+        ("bach_bwv846", "Bach Prelude in C (BWV 846, 19 bars)", "piano", ScoreIR.load_json(_example("bach_prelude_c_bwv846.json"))),
+        ("satie_gym1", "Satie Gymnopedie No. 1 (16 bars)", "piano", ScoreIR.load_json(_example("satie_gymnopedie_1.json"))),
+        ("piano_fixture", "Polyphonic Piano Study", "piano", load_musicxml(_example("piano_polyphonic.musicxml"))),
         ("charlier2", "Charlier Study 2 (opening 16 bars)", "trumpet", charlier_open),
-        ("trumpet", "Expressive Trumpet Study", "trumpet", ScoreIR.load_json(repo / "examples/solo_trumpet_expressive.json")),
+        ("trumpet", "Expressive Trumpet Study", "trumpet", ScoreIR.load_json(_example("solo_trumpet_expressive.json"))),
     ]
     payload: dict = {}
 
@@ -148,13 +160,46 @@ def main() -> None:
                 "curve_breath": 0.14,
             }
         )
+        expr_kw = (
+            {
+                "curve_strength": 1.30,
+                "curve_quantile_boost": 1.10,
+                "curve_anchor": 0.35,
+                "curve_init_context": 12,
+                "curve_rubato": 1.85,
+                "curve_temperature": 0.15,
+                "curve_bloom": 0.55,
+                "curve_breath": 0.0,
+            }
+            if inst == "piano"
+            else {
+                "curve_strength": 1.25,
+                "curve_quantile_boost": 1.0,
+                "curve_anchor": 0.35,
+                "curve_init_context": 12,
+                "curve_rubato": 1.85,
+                "curve_temperature": 0.15,
+                "curve_bloom": 0.80,
+                "curve_breath": 0.14,
+            }
+        )
         variants = [
             ("baseline", None, None, 0.5, 0, {}),
             ("zeroshot_q50", "timestral-5m", model_zs, 0.5, 0, {}),
-            ("finetuned_classical", str(ckpt_dir), model_ft, 0.5, 0, {}),
-            ("finetuned_romantic", str(ckpt_dir), model_ft, 0.5, 1, {}),
-            ("finetuned_human", str(ckpt_dir), model_ft, 0.5, 1, human_kw),
+            ("finetuned_classical", str(ckpt_piano), model_ft, 0.5, 0, {}),
+            ("finetuned_romantic", str(ckpt_piano), model_ft, 0.5, 1, {}),
+            ("finetuned_human", str(ckpt_piano), model_ft, 0.5, 1, human_kw),
+            (
+                "finetuned_expressive",
+                str(ckpt_piano if inst == "piano" else ckpt_trumpet),
+                model_ft if inst == "piano" else model_tpt,
+                0.5,
+                1,
+                expr_kw,
+            ),
         ]
+        if inst == "trumpet":
+            variants.append(("finetuned_trumpet", str(ckpt_trumpet), model_tpt, 0.5, 1, human_kw))
         score_out: dict = {"title": title, "instrument": inst, "variants": {}}
         base_onsets: list[float] | None = None
         for v_name, c_model, forecaster, q, style_id, extra_kw in variants:
@@ -172,7 +217,7 @@ def main() -> None:
                 }
                 kwargs.update(extra_kw)
                 perf = realize_score(score, **kwargs)
-            mid_path = out_dir / f"{key}_{v_name}.mid"
+            mid_path = midi_dir / f"{key}_{v_name}.mid"
             mid_bytes = write_midi(perf, mid_path)
             info = parse_midi(mid_bytes)
             issues = verify_midi(info)
@@ -191,7 +236,7 @@ def main() -> None:
             )
         payload[key] = score_out
 
-    json_path = out_dir / "trumpet_demo_data.json"
+    json_path = results_dir / "trumpet_demo_data.json"
     json_path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
     print(f"Saved {json_path} ({json_path.stat().st_size} bytes)")
 

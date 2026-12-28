@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>sheet2midi Timestral 5M Expressive A/B Studio</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111318;
+      --card: #181b22;
+      --border: #2a2f3a;
+      --fg: #eef1f6;
+      --muted: #98a2b3;
+      --primary: #f59e0b;
+      --primary-fg: #111318;
+      --active: #272c38;
+      --chart-1: #f59e0b;
+      --chart-2: #38bdf8;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex;
+      justify-content: center;
+    }
+    .shell {
+      width: 100%;
+      max-width: 920px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .badge {
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ready {
+      color: var(--ok);
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .groups {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 2px;
+      background: var(--bg);
+    }
+    button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover { color: var(--fg); }
+    button.selected {
+      background: var(--active);
+      color: var(--fg);
+    }
+    #btn-play {
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-weight: 650;
+      padding: 8px 18px;
+      border-radius: 8px;
+    }
+    #btn-play:hover { opacity: 0.92; color: var(--primary-fg); }
+    .transport {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    canvas {
+      width: 100%;
+      height: 260px;
+      display: block;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .line {
+      width: 14px;
+      height: 2px;
+      display: inline-block;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0;
+    }
+    .ref-panel {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .ref-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .file-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .file-btn:hover { border-color: var(--ok); }
+    .file-btn input { display: none; }
+    .slider-grp {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .slider-grp input[type="range"] {
+      width: 110px;
+      accent-color: var(--ok);
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="header">
+      <h1>sheet2midi Timestral 5M Expressive A/B Studio</h1>
+      <span id="engine-badge" class="badge">Loading audio engine...</span>
+    </header>
+
+    <section class="controls">
+      <div class="groups">
+        <div class="seg" role="group" aria-label="Score">
+          <button id="btn-bach" type="button" class="selected">Bach Prelude in C (Piano)</button>
+          <button id="btn-satie" type="button">Satie Gymnopedie No. 1 (Piano)</button>
+          <button id="btn-piano-fix" type="button">Polyphonic Piano</button>
+          <button id="btn-charlier2" type="button">Charlier Study 2 (Trumpet)</button>
+          <button id="btn-trumpet" type="button">Expressive Trumpet</button>
+        </div>
+        <div class="seg" role="group" aria-label="Variant">
+          <button id="btn-baseline" type="button" class="selected">Without Timestral</button>
+          <button id="btn-zeroshot" type="button">Zero Shot Timestral 5M</button>
+          <button id="btn-ft-classical" type="button">Fine Tuned Timestral 5M (classical)</button>
+          <button id="btn-ft-romantic" type="button">Fine Tuned Timestral 5M (romantic)</button>
+          <button id="btn-ft-human" type="button">Fine Tuned Humanized</button>
+          <button id="btn-ft-expressive" type="button">Fine Tuned Expressive</button>
+          <button id="btn-ft-trumpet" type="button">Trumpet Timestral (Aubier)</button>
+        </div>
+        <div id="trumpet-engine-grp" class="seg" role="group" aria-label="Trumpet Engine">
+          <button id="btn-tpt-v1" type="button">Classic v1</button>
+          <button id="btn-tpt-v2" type="button">Aubier Physics v2</button>
+          <button id="btn-tpt-v2b" type="button" class="selected">Hybrid v2B</button>
+          <button id="btn-tpt-v3" type="button">DDSP Worklet v3</button>
+          <button id="btn-tpt-v3b" type="button">Neural DDSP v3B</button>
+        </div>
+      </div>
+      <div class="transport">
+        <button id="btn-play" type="button">Play</button>
+        <span id="time-readout" class="mono">0.0s / 0.0s</span>
+      </div>
+    </section>
+
+    <canvas id="viz"></canvas>
+
+    <footer class="footer">
+      <div class="legend">
+        <span><i class="dot" style="background:#98a2b3"></i>Baseline velocity</span>
+        <span><i class="dot" style="background:#fb7185"></i>Active velocity</span>
+        <span><i class="line" style="background:#38bdf8"></i>CC11 curve</span>
+        <span><i class="line" style="background:#22c55e"></i>Real audio loudness</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Lip slur</span>
+        <span><i class="dot" style="background:#38bdf8"></i>Chromatic valve slur</span>
+        <span><i class="dot" style="background:#a78bfa"></i>Valve leap</span>
+      </div>
+      <div id="stats-readout" class="mono"></div>
+    </footer>
+
+    <section class="ref-panel" aria-label="Real Performance Reference">
+      <div class="ref-row">
+        <label class="file-btn">
+          <span>Load real recording</span>
+          <input id="ref-file" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,audio/*" />
+        </label>
+        <button id="btn-load-aubier" type="button" class="file-btn">Load Aubier Charlier #2</button>
+        <div class="seg" role="group" aria-label="Audio Source">
+          <button id="btn-src-synth" type="button" class="selected">Synth</button>
+          <button id="btn-src-real" type="button">Real Audio</button>
+        </div>
+        <span id="ref-name" class="mono">No real recording loaded</span>
+      </div>
+      <div class="ref-row">
+        <label class="slider-grp">
+          <span>Offset</span>
+          <input id="ref-offset" type="range" min="-5" max="15" step="0.05" value="0" />
+          <span id="ref-offset-val" class="mono">0.00s</span>
+        </label>
+        <label class="slider-grp">
+          <span>Tempo</span>
+          <input id="ref-rate" type="range" min="0.75" max="1.25" step="0.01" value="1" />
+          <span id="ref-rate-val" class="mono">1.00x</span>
+        </label>
+      </div>
+    </section>
+
+    <p class="hint">Click anywhere on the chart to seek. Press Space to play or stop, and press R to flip live between Synth and Real Audio. Adjust Offset and Tempo so bar 1 matches the score.</p>
+  </main>
+
+  <script src="/trumpet-synth.js"></script>
+  <script src="/trumpet-synth-v2.js"></script>
+  <script src="/trumpet-synth-v2b.js"></script>
+  <script src="/trumpet-synth-ddsp.js"></script>
+  <script src="/trumpet-synth-ddsp-v3b.js"></script>
+  <script>
+    const state = {
+      data: null,
+      aubierCal: null,
+      scoreKey: "bach_bwv846",
+      variantKey: "baseline",
+      trumpetEngine: "v2b",
+      playing: false,
+      playOffsetSec: 0,
+      audioStartTime: 0,
+      rafId: null,
+      stopTimer: null,
+      audioCtx: null,
+      voices: new Set(),
+      samplesReady: false,
+      samplesReadyV2: false,
+      samplesReadyV2B: false,
+      samplesReadyV3: false,
+      samplesReadyV3B: false,
+      audioSource: "synth",
+      refBuffer: null,
+      refEnvelope: null,
+      refEnvStepSec: 0.05,
+      refOffsetSec: 0,
+      refRate: 1.0,
+      refNode: null,
+      playbackGen: 0
+    };
+
+    const elBadge = document.getElementById("engine-badge");
+    const elTime = document.getElementById("time-readout");
+    const elStats = document.getElementById("stats-readout");
+    const btnBach = document.getElementById("btn-bach");
+    const btnSatie = document.getElementById("btn-satie");
+    const btnPianoFix = document.getElementById("btn-piano-fix");
+    const btnTrumpet = document.getElementById("btn-trumpet");
+    const btnCharlier = document.getElementById("btn-charlier2");
+    const btnBase = document.getElementById("btn-baseline");
+    const btnZeroshot = document.getElementById("btn-zeroshot");
+    const btnFtClassical = document.getElementById("btn-ft-classical");
+    const btnFtRomantic = document.getElementById("btn-ft-romantic");
+    const btnFtHuman = document.getElementById("btn-ft-human");
+    const btnFtExpressive = document.getElementById("btn-ft-expressive");
+    const btnFtTrumpet = document.getElementById("btn-ft-trumpet");
+    const btnTptV1 = document.getElementById("btn-tpt-v1");
+    const btnTptV2 = document.getElementById("btn-tpt-v2");
+    const btnTptV2B = document.getElementById("btn-tpt-v2b");
+    const btnTptV3 = document.getElementById("btn-tpt-v3");
+    const btnTptV3B = document.getElementById("btn-tpt-v3b");
+    const trumpetEngineGrp = document.getElementById("trumpet-engine-grp");
+    const btnLoadAubier = document.getElementById("btn-load-aubier");
+    const btnPlay = document.getElementById("btn-play");
+    const btnSrcSynth = document.getElementById("btn-src-synth");
+    const btnSrcReal = document.getElementById("btn-src-real");
+    const refFileInput = document.getElementById("ref-file");
+    const elRefName = document.getElementById("ref-name");
+    const refOffsetInput = document.getElementById("ref-offset");
+    const elRefOffsetVal = document.getElementById("ref-offset-val");
+    const refRateInput = document.getElementById("ref-rate");
+    const elRefRateVal = document.getElementById("ref-rate-val");
+    const canvas = document.getElementById("viz");
+    const ctx = canvas.getContext("2d");
+
+    function dedupCC11(cc11) {
+      const m = new Map();
+      for (const [t, v] of cc11) m.set(t, v);
+      return Array.from(m.entries()).sort((a, b) => a[0] - b[0]);
+    }
+
+    function cc11At(cc11, t) {
+      let val = 80;
+      for (let i = 0; i < cc11.length; i++) {
+        if (cc11[i][0] <= t) val = cc11[i][1];
+        else break;
+      }
+      return val;
+    }
+
+    function velToLevel(vel) {
+      return Math.max(0, Math.min(7, ((vel - 24) / 98) * 7));
+    }
+
+    function ccToLevel(val) {
+      return Math.max(0, Math.min(7, ((val - 26) / 101) * 7));
+    }
+
+    function midiToHz(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function ensureAudioContext() {
+      if (!state.audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        state.audioCtx = new AC();
+      }
+      return state.audioCtx;
+    }
+
+    function isPianoScore() {
+      return state.data && state.data[state.scoreKey] && state.data[state.scoreKey].instrument === "piano";
+    }
+
+    function updateEngineBadge() {
+      if (isPianoScore()) {
+        if (salamanderPending.size > 0) {
+          elBadge.textContent = "Loading Salamander Grand Piano...";
+          elBadge.classList.remove("ready");
+        } else if (salamanderCache.size > 0) {
+          elBadge.textContent = "Salamander Grand Piano ready (" + salamanderCache.size + " samples)";
+          elBadge.classList.add("ready");
+        } else if (state.pianoFallback) {
+          elBadge.textContent = "WebAudio Piano fallback active";
+          elBadge.classList.add("ready");
+        } else {
+          elBadge.textContent = "Salamander Grand Piano (Yamaha C5, click Play)";
+          elBadge.classList.remove("ready");
+        }
+        return;
+      }
+      const engineMap = {
+        v1: { obj: window.trumpetSynth, label: "Classic v1", readyFlag: "samplesReady" },
+        v2: { obj: window.trumpetSynthV2, label: "Aubier Physics v2", readyFlag: "samplesReadyV2" },
+        v2b: { obj: window.trumpetSynthV2B, label: "Hybrid v2B", readyFlag: "samplesReadyV2B" },
+        v3: { obj: window.trumpetSynthDDSP, label: "DDSP Worklet v3", readyFlag: "samplesReadyV3" },
+        v3b: { obj: window.trumpetSynthDDSPV3B, label: "Neural DDSP v3B", readyFlag: "samplesReadyV3B" }
+      };
+      const eng = engineMap[state.trumpetEngine] || engineMap.v2b;
+      const activeSynth = eng.obj;
+      const st = activeSynth ? activeSynth.getStatus() : null;
+      const label = eng.label;
+      if (st && (st.mode === "hybrid-samples" || st.mode === "aubier-physics-v2" || st.mode === "hybrid-v2b" || st.mode === "ddsp-worklet-v3" || st.mode === "ddsp-neural-v3b")) {
+        elBadge.textContent = label + " ready (" + st.loadedCount + " profiles)";
+        elBadge.classList.add("ready");
+      } else if (st && st.loading) {
+        elBadge.textContent = "Loading " + label + "...";
+        elBadge.classList.remove("ready");
+      } else {
+        elBadge.textContent = label + " (click Play to initialize)";
+        elBadge.classList.remove("ready");
+      }
+    }
+
+    const SALAMANDER_LAYERS = [1, 4, 8, 12, 16];
+    const SALAMANDER_PITCHES = ["C", "", "", "Ds", "", "", "Fs", "", "", "A"];
+    const salamanderCache = new Map();
+    const salamanderPending = new Map();
+
+    function salamanderSample(midi, velocity) {
+      const root = Math.max(21, Math.min(108, 21 + Math.round((midi - 21) / 3) * 3));
+      const dynamic = Math.max(0.01, Math.min(1, velocity / 127));
+      const layer = SALAMANDER_LAYERS.reduce((best, cand) =>
+        Math.abs(cand / 16 - dynamic) < Math.abs(best / 16 - dynamic) ? cand : best
+      );
+      const pitch = SALAMANDER_PITCHES[root % 12];
+      const file = pitch + (Math.floor(root / 12) - 1) + "v" + layer + ".mp3";
+      return {
+        file,
+        url: "/audio/salamander/" + file,
+        rate: Math.pow(2, (midi - root) / 12),
+        gain: Math.min(1.35, dynamic / (layer / 16))
+      };
+    }
+
+    async function loadSalamanderSample(ac, sample) {
+      if (salamanderCache.has(sample.file)) return salamanderCache.get(sample.file);
+      if (salamanderPending.has(sample.file)) return salamanderPending.get(sample.file);
+      const p = fetch(sample.url, { cache: "force-cache" })
+        .then((res) => {
+          if (!res.ok) throw new Error("Failed to load " + sample.file);
+          return res.arrayBuffer();
+        })
+        .then((bytes) => ac.decodeAudioData(bytes))
+        .then((buf) => {
+          salamanderCache.set(sample.file, buf);
+          return buf;
+        })
+        .finally(() => {
+          salamanderPending.delete(sample.file);
+          updateEngineBadge();
+        });
+      salamanderPending.set(sample.file, p);
+      updateEngineBadge();
+      return p;
+    }
+
+    async function loadSalamanderForNotes(ac, notes) {
+      const unique = new Map();
+      for (const n of notes) {
+        const s = salamanderSample(n[2], n[3]);
+        if (!salamanderCache.has(s.file) && !unique.has(s.file)) {
+          unique.set(s.file, s);
+        }
+      }
+      const items = Array.from(unique.values());
+      if (!items.length) return;
+      let idx = 0;
+      const workers = Array.from({ length: Math.min(4, items.length) }, async () => {
+        while (idx < items.length) {
+          const item = items[idx++];
+          await loadSalamanderSample(ac, item);
+        }
+      });
+      await Promise.all(workers);
+    }
+
+    function pedalReleaseTime(cc64, tOff, maxEnd) {
+      if (!cc64 || !cc64.length) return tOff;
+      let down = false;
+      for (let i = 0; i < cc64.length; i++) {
+        if (cc64[i][0] <= tOff + 0.005) {
+          down = cc64[i][1] >= 64;
+        } else {
+          if (!down) return tOff;
+          if (cc64[i][1] < 64) return Math.min(maxEnd, cc64[i][0]);
+        }
+      }
+      return down ? Math.min(maxEnd, tOff + 2.5) : tOff;
+    }
+
+    function playPianoPhrase(ac, voicesSet, variant, startNow, offsetSec) {
+      const compressor = ac.createDynamicsCompressor();
+      compressor.threshold.value = -8;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 2;
+      compressor.attack.value = 0.012;
+      compressor.release.value = 0.25;
+      compressor.connect(ac.destination);
+
+      const master = ac.createGain();
+      master.gain.value = 0.50;
+      master.connect(compressor);
+
+      const cc64 = (variant.cc64 || []).slice().sort((a, b) => a[0] - b[0]);
+      const notes = variant.notes.filter((n) => n[1] > offsetSec + 0.01);
+      const maxEnd = variant.duration + 2.0;
+      const activeVoices = [];
+      let stopped = false;
+      let cursor = 0;
+
+      function endVoice(v, at) {
+        if (v.stopped) return;
+        v.stopped = true;
+        const release = 0.4 + Math.max(0, (60 - v.midi) / 39) * 0.25;
+        try {
+          if (v.gain.gain.cancelAndHoldAtTime) {
+            v.gain.gain.cancelAndHoldAtTime(at);
+          } else {
+            v.gain.gain.cancelScheduledValues(at);
+          }
+          v.gain.gain.setTargetAtTime(0.0001, at, release / 5);
+          v.source.stop(at + release);
+        } catch (_) {}
+      }
+
+      function scheduleNote(entry) {
+        const [tOn, tOff, midi, vel] = entry;
+        const clampedOn = Math.max(offsetSec, tOn);
+        const relStart = Math.max(ac.currentTime + 0.004, startNow + (clampedOn - offsetSec));
+        const sustainedOff = pedalReleaseTime(cc64, tOff, maxEnd);
+        const dur = Math.max(0.05, sustainedOff - clampedOn);
+        const sample = salamanderSample(midi, vel);
+        const buf = salamanderCache.get(sample.file);
+        if (!buf) return;
+
+        while (activeVoices.length >= 64) {
+          const oldest = activeVoices.shift();
+          endVoice(oldest, ac.currentTime);
+        }
+
+        const source = ac.createBufferSource();
+        source.buffer = buf;
+        source.playbackRate.value = sample.rate;
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(0, relStart);
+        gain.gain.linearRampToValueAtTime(sample.gain, relStart + 0.002);
+        source.connect(gain);
+        gain.connect(master);
+
+        const voice = { midi, source, gain, stopped: false };
+        activeVoices.push(voice);
+        source.onended = () => {
+          const i = activeVoices.indexOf(voice);
+          if (i >= 0) activeVoices.splice(i, 1);
+          try { source.disconnect(); } catch (_) {}
+          try { gain.disconnect(); } catch (_) {}
+        };
+        source.start(relStart);
+        endVoice(voice, relStart + dur);
+      }
+
+      const lookaheadSec = 0.15;
+      function pump() {
+        if (stopped) return;
+        const horizon = (ac.currentTime - startNow) + offsetSec + lookaheadSec;
+        while (cursor < notes.length && notes[cursor][0] <= horizon) {
+          scheduleNote(notes[cursor]);
+          cursor += 1;
+        }
+        if (cursor >= notes.length && timerId !== null) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      let timerId = setInterval(pump, 25);
+      pump();
+
+      voicesSet.add({
+        stop() {
+          stopped = true;
+          if (timerId !== null) {
+            clearInterval(timerId);
+            timerId = null;
+          }
+          const now = ac.currentTime;
+          try {
+            master.gain.cancelScheduledValues(now);
+            master.gain.setValueAtTime(master.gain.value, now);
+            master.gain.linearRampToValueAtTime(0, now + 0.05);
+          } catch (_) {}
+          for (const v of activeVoices.slice()) {
+            try { v.source.stop(now + 0.08); } catch (_) {}
+          }
+          setTimeout(() => {
+            try { master.disconnect(); } catch (_) {}
+            try { compressor.disconnect(); } catch (_) {}
+          }, 180);
+        }
+      });
+    }
+
+    function stopVoices() {
+      if (state.stopTimer) {
+        clearTimeout(state.stopTimer);
+        state.stopTimer = null;
+      }
+      if (state.refNode) {
+        try { state.refNode.stop(); } catch (_) {}
+        try { state.refNode.disconnect(); } catch (_) {}
+        state.refNode = null;
+      }
+      for (const h of Array.from(state.voices)) {
+        try { h.stop(); } catch (_) {}
+      }
+      state.voices.clear();
+    }
+
+    function computeRmsEnvelope(audioBuffer, stepSec) {
+      const ch = audioBuffer.getChannelData(0);
+      const sr = audioBuffer.sampleRate;
+      const win = Math.max(128, Math.round(sr * stepSec));
+      const frames = Math.floor(ch.length / win);
+      const env = new Float32Array(frames);
+      let peak = 1e-6;
+      for (let i = 0; i < frames; i++) {
+        let sum = 0;
+        const start = i * win;
+        for (let j = 0; j < win; j++) {
+          const s = ch[start + j];
+          sum += s * s;
+        }
+        const rms = Math.sqrt(sum / win);
+        env[i] = rms;
+        if (rms > peak) peak = rms;
+      }
+      for (let i = 0; i < frames; i++) {
+        env[i] = Math.min(1, env[i] / peak);
+      }
+      return env;
+    }
+
+    function buildSynthEvents(variant, startNow, offsetSec) {
+      const cc11 = dedupCC11(variant.cc11);
+      const events = [];
+      for (const [tOn, tOff, midi, vel, slurredFlag, art] of variant.notes) {
+        if (tOff <= offsetSec + 0.01) continue;
+        const clampedOn = Math.max(offsetSec, tOn);
+        const dur = Math.max(0.035, tOff - clampedOn);
+        const relStart = startNow + (clampedOn - offsetSec);
+
+        const curvePts = [];
+        curvePts.push({ offsetSec: 0, level: ccToLevel(cc11At(cc11, clampedOn)) });
+        for (const [ct, cval] of cc11) {
+          if (ct > clampedOn + 0.005 && ct < tOff - 0.005) {
+            curvePts.push({ offsetSec: ct - clampedOn, level: ccToLevel(cval) });
+          }
+        }
+        const endLevel = ccToLevel(cc11At(cc11, tOff));
+        if (curvePts[curvePts.length - 1].offsetSec < dur - 0.005) {
+          curvePts.push({ offsetSec: dur, level: endLevel });
+        }
+
+        events.push({
+          time: relStart,
+          duration: dur,
+          frequency: midiToHz(midi),
+          dynamic: velToLevel(vel),
+          dynamicCurve: curvePts.length >= 2 ? curvePts : null,
+          slurred: Boolean(slurredFlag) && tOn >= offsetSec,
+          articulation: art || ""
+        });
+      }
+      return events;
+    }
+
+    function playPianoFallbackPhrase(ac, voicesSet, variant, startNow, offsetSec) {
+      const master = ac.createGain();
+      master.gain.value = 0.42;
+      master.connect(ac.destination);
+      const cc64 = (variant.cc64 || []).slice().sort((a, b) => a[0] - b[0]);
+      const notes = variant.notes.filter((n) => n[1] > offsetSec + 0.01);
+      const maxEnd = variant.duration + 2.0;
+      const active = [];
+      for (const [tOn, tOff, midi, vel] of notes) {
+        const clampedOn = Math.max(offsetSec, tOn);
+        const relStart = Math.max(ac.currentTime + 0.005, startNow + (clampedOn - offsetSec));
+        const susOff = pedalReleaseTime(cc64, tOff, maxEnd);
+        const dur = Math.max(0.08, susOff - clampedOn);
+        const osc = ac.createOscillator();
+        const over = ac.createOscillator();
+        const lp = ac.createBiquadFilter();
+        const gain = ac.createGain();
+        const f = midiToHz(midi);
+        osc.type = "triangle";
+        osc.frequency.value = f;
+        over.type = "sine";
+        over.frequency.value = f * 2;
+        const amp = Math.max(0.04, Math.min(0.45, (vel / 127) * 0.4));
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(Math.min(5200, f * 6 + 600), relStart);
+        lp.frequency.exponentialRampToValueAtTime(Math.max(400, f * 2), relStart + Math.min(dur, 1.5));
+        gain.gain.setValueAtTime(0, relStart);
+        gain.gain.linearRampToValueAtTime(amp, relStart + 0.006);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, amp * 0.25), relStart + dur);
+        gain.gain.exponentialRampToValueAtTime(0.0001, relStart + dur + 0.45);
+        osc.connect(lp);
+        over.connect(lp);
+        lp.connect(gain);
+        gain.connect(master);
+        osc.start(relStart);
+        over.start(relStart);
+        osc.stop(relStart + dur + 0.5);
+        over.stop(relStart + dur + 0.5);
+        active.push(osc, over);
+      }
+      voicesSet.add({
+        stop() {
+          for (const n of active) { try { n.stop(); } catch (_) {} }
+          try { master.disconnect(); } catch (_) {}
+        }
+      });
+    }
+
+    async function scheduleFrom(offsetSec) {
+      if (!state.data) return;
+      const ac = ensureAudioContext();
+      if (ac.state === "suspended") await ac.resume();
+      const variant = state.data[state.scoreKey].variants[state.variantKey];
+
+      if (state.audioSource === "real") {
+        stopVoices();
+        if (!state.refBuffer) {
+          elRefName.textContent = "Load a real recording first";
+          state.audioSource = "synth";
+          updateButtons();
+        } else {
+          const startNow = ac.currentTime + 0.03;
+          state.audioStartTime = startNow - offsetSec;
+          const refPos = (offsetSec + state.refOffsetSec) * state.refRate;
+          const src = ac.createBufferSource();
+          src.buffer = state.refBuffer;
+          src.playbackRate.value = state.refRate;
+          src.connect(ac.destination);
+          if (refPos >= 0) {
+            if (refPos < state.refBuffer.duration) {
+              src.start(startNow, refPos);
+            }
+          } else {
+            const delaySec = Math.abs(refPos) / Math.max(0.25, state.refRate);
+            src.start(startNow + delaySec, 0);
+          }
+          state.refNode = src;
+          const remMs = Math.max(80, (variant.duration - offsetSec + 0.5) * 1000);
+          state.stopTimer = setTimeout(() => stopPlayback(true), remMs);
+          return;
+        }
+      }
+
+      if (isPianoScore()) {
+        const myGen = ++state.playbackGen;
+        stopVoices();
+        let useFallback = Boolean(state.pianoFallback);
+        if (!useFallback) {
+          try {
+            await loadSalamanderForNotes(ac, variant.notes);
+          } catch (_) {
+            state.pianoFallback = true;
+            useFallback = true;
+            updateEngineBadge();
+          }
+        }
+        if (myGen !== state.playbackGen || !state.playing) return;
+        const startNow = ac.currentTime + 0.04;
+        state.audioStartTime = startNow - offsetSec;
+        if (useFallback) {
+          playPianoFallbackPhrase(ac, state.voices, variant, startNow, offsetSec);
+        } else {
+          playPianoPhrase(ac, state.voices, variant, startNow, offsetSec);
+        }
+        const remMs = Math.max(80, (variant.duration - offsetSec + 0.8) * 1000);
+        state.stopTimer = setTimeout(() => stopPlayback(true), remMs);
+        return;
+      }
+
+      const engineMap = {
+        v1: { obj: window.trumpetSynth, flag: "samplesReady" },
+        v2: { obj: window.trumpetSynthV2, flag: "samplesReadyV2" },
+        v2b: { obj: window.trumpetSynthV2B, flag: "samplesReadyV2B" },
+        v3: { obj: window.trumpetSynthDDSP, flag: "samplesReadyV3" },
+        v3b: { obj: window.trumpetSynthDDSPV3B, flag: "samplesReadyV3B" }
+      };
+      const eng = engineMap[state.trumpetEngine] || engineMap.v2b;
+      const activeSynth = eng.obj;
+      if (!activeSynth) return;
+      const readyFlag = eng.flag;
+      if (!state[readyFlag]) {
+        updateEngineBadge();
+        await activeSynth.ready(ac, 0);
+        state[readyFlag] = true;
+        updateEngineBadge();
+      }
+      stopVoices();
+      const startNow = ac.currentTime + 0.05;
+      state.audioStartTime = startNow - offsetSec;
+      const events = buildSynthEvents(variant, startNow, offsetSec);
+      if (events.length) {
+        activeSynth.playPhrase(ac, state.voices, events, { maxDuration: 40, transpose: 2 });
+      }
+      const remMs = Math.max(80, (variant.duration - offsetSec + 0.3) * 1000);
+      state.stopTimer = setTimeout(() => stopPlayback(true), remMs);
+    }
+
+    function currentPlaySec() {
+      if (!state.playing || !state.audioCtx || !state.data) return state.playOffsetSec;
+      const dur = state.data[state.scoreKey].variants[state.variantKey].duration;
+      return Math.max(0, Math.min(dur, state.audioCtx.currentTime - state.audioStartTime));
+    }
+
+    function startPlayback() {
+      if (!state.data) return;
+      const dur = state.data[state.scoreKey].variants[state.variantKey].duration;
+      if (state.playOffsetSec >= dur - 0.05) state.playOffsetSec = 0;
+      state.playing = true;
+      btnPlay.textContent = "Stop";
+      scheduleFrom(state.playOffsetSec);
+      tick();
+    }
+
+    function stopPlayback(reset) {
+      state.playbackGen += 1;
+      if (state.rafId) {
+        cancelAnimationFrame(state.rafId);
+        state.rafId = null;
+      }
+      state.playOffsetSec = reset ? 0 : currentPlaySec();
+      state.playing = false;
+      stopVoices();
+      btnPlay.textContent = "Play";
+      updateReadouts();
+      draw();
+    }
+
+    function tick() {
+      if (!state.playing) return;
+      state.playOffsetSec = currentPlaySec();
+      updateReadouts();
+      draw();
+      state.rafId = requestAnimationFrame(tick);
+    }
+
+    function updateButtons() {
+      btnBach.classList.toggle("selected", state.scoreKey === "bach_bwv846");
+      btnSatie.classList.toggle("selected", state.scoreKey === "satie_gym1");
+      btnPianoFix.classList.toggle("selected", state.scoreKey === "piano_fixture");
+      btnTrumpet.classList.toggle("selected", state.scoreKey === "trumpet");
+      btnCharlier.classList.toggle("selected", state.scoreKey === "charlier2");
+      btnBase.classList.toggle("selected", state.variantKey === "baseline");
+      btnZeroshot.classList.toggle("selected", state.variantKey === "zeroshot_q50");
+      btnFtClassical.classList.toggle("selected", state.variantKey === "finetuned_classical");
+      btnFtRomantic.classList.toggle("selected", state.variantKey === "finetuned_romantic");
+      btnFtHuman.classList.toggle("selected", state.variantKey === "finetuned_human");
+      const hasFtExpr = Boolean(state.data && state.data[state.scoreKey] && state.data[state.scoreKey].variants.finetuned_expressive);
+      btnFtExpressive.style.display = hasFtExpr ? "" : "none";
+      btnFtExpressive.classList.toggle("selected", state.variantKey === "finetuned_expressive");
+      const hasFtTrumpet = Boolean(state.data && state.data[state.scoreKey] && state.data[state.scoreKey].variants.finetuned_trumpet);
+      btnFtTrumpet.style.display = hasFtTrumpet ? "" : "none";
+      btnFtTrumpet.classList.toggle("selected", state.variantKey === "finetuned_trumpet");
+      btnTptV1.classList.toggle("selected", state.trumpetEngine === "v1");
+      btnTptV2.classList.toggle("selected", state.trumpetEngine === "v2");
+      btnTptV2B.classList.toggle("selected", state.trumpetEngine === "v2b");
+      btnTptV3.classList.toggle("selected", state.trumpetEngine === "v3");
+      btnTptV3B.classList.toggle("selected", state.trumpetEngine === "v3b");
+      trumpetEngineGrp.style.opacity = isPianoScore() ? "0.45" : "1";
+      btnSrcSynth.classList.toggle("selected", state.audioSource === "synth");
+      btnSrcReal.classList.toggle("selected", state.audioSource === "real");
+    }
+
+    function updateReadouts() {
+      if (!state.data) return;
+      const v = state.data[state.scoreKey].variants[state.variantKey];
+      elTime.textContent = state.playOffsetSec.toFixed(1) + "s / " + v.duration.toFixed(1) + "s";
+      const bpmText = (v.bpm_min && v.bpm_max && Math.abs(v.bpm_max - v.bpm_min) >= 0.4)
+        ? " | BPM " + v.bpm_min.toFixed(1) + ".." + v.bpm_max.toFixed(1)
+        : "";
+      elStats.textContent =
+        v.total_notes + " notes | " +
+        v.uniq_vel + " vel (" + v.vel_min + ".." + v.vel_max + ") | " +
+        v.cc11_count + " CC11" + bpmText + " | max dt " + v.max_dt_ms + "ms";
+    }
+
+    function draw() {
+      if (!state.data) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const w = rect.width;
+      const h = rect.height;
+      const padL = 38;
+      const padR = 14;
+      const padT = 16;
+      const padB = 26;
+      const pw = w - padL - padR;
+      const ph = h - padT - padB;
+
+      const score = state.data[state.scoreKey];
+      const base = score.variants.baseline;
+      const cur = score.variants[state.variantKey];
+      const dur = Math.max(base.duration, cur.duration);
+      const xOf = (t) => padL + (t / dur) * pw;
+      const yOf = (val) => padT + ph - (Math.max(0, Math.min(127, val)) / 127) * ph;
+
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "#2a2f3a";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#98a2b3";
+      ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const gv of [32, 64, 96, 127]) {
+        const y = yOf(gv);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillText(String(gv), padL - 7, y);
+      }
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      const step = dur > 20 ? 5 : 3;
+      for (let t = 0; t <= dur + 0.01; t += step) {
+        ctx.fillText(t + "s", xOf(t), h - padB + 6);
+      }
+
+      const cc11 = dedupCC11(cur.cc11);
+      if (cc11.length) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        cc11.forEach(([t, v], idx) => {
+          if (idx === 0) ctx.moveTo(xOf(t), yOf(v));
+          else ctx.lineTo(xOf(t), yOf(v));
+        });
+        ctx.lineTo(xOf(dur), yOf(cc11[cc11.length - 1][1]));
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      if (state.variantKey !== "baseline") {
+        ctx.fillStyle = "#98a2b3";
+        ctx.globalAlpha = 0.42;
+        for (const [tOn, , , vel] of base.notes) {
+          ctx.beginPath();
+          ctx.arc(xOf(tOn), yOf(vel), 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      if (state.refEnvelope && state.refEnvelope.length) {
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 1.8;
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        let started = false;
+        const stepS = state.refEnvStepSec;
+        for (let t = 0; t <= dur; t += 0.05) {
+          const refTime = (t + state.refOffsetSec) * state.refRate;
+          const idx = Math.floor(refTime / stepS);
+          if (idx < 0 || idx >= state.refEnvelope.length) continue;
+          const yVal = 18 + state.refEnvelope[idx] * 102;
+          if (!started) {
+            ctx.moveTo(xOf(t), yOf(yVal));
+            started = true;
+          } else {
+            ctx.lineTo(xOf(t), yOf(yVal));
+          }
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      const dotColors = {
+        baseline: "#eef1f6",
+        zeroshot_q50: "#38bdf8",
+        finetuned_classical: "#f59e0b",
+        finetuned_romantic: "#a78bfa",
+        finetuned_human: "#fb7185",
+        finetuned_expressive: "#f59e0b",
+        finetuned_trumpet: "#38bdf8"
+      };
+      const dotColor = dotColors[state.variantKey] || "#f59e0b";
+      for (const [tOn, , , vel] of cur.notes) {
+        const x = xOf(tOn);
+        const y = yOf(vel);
+        ctx.strokeStyle = dotColor;
+        ctx.globalAlpha = 0.25;
+        ctx.beginPath();
+        ctx.moveTo(x, yOf(0));
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = dotColor;
+        ctx.beginPath();
+        ctx.arc(x, y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const px = xOf(state.playOffsetSec);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px, padT);
+      ctx.lineTo(px, h - padB);
+      ctx.stroke();
+
+      // Transition markers on slurred trumpet notes
+      if (!isPianoScore() && window.trumpetSynthV2 && typeof window.trumpetSynthV2.classifyTransition === "function") {
+        for (let i = 1; i < cur.notes.length; i++) {
+          const prev = cur.notes[i - 1];
+          const curr = cur.notes[i];
+          if (!curr[4]) continue;
+          const tr = window.trumpetSynthV2.classifyTransition(prev[2], curr[2], true, 2);
+          let col = null;
+          if (tr.kind === "lip_slur_up" || tr.kind === "lip_slur_down") col = "#f59e0b";
+          else if (tr.kind === "valve_chromatic_up" || tr.kind === "valve_chromatic_down") col = "#38bdf8";
+          else if (tr.kind === "valve_leap_up" || tr.kind === "valve_leap_down") col = "#a78bfa";
+          if (!col) continue;
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(xOf(curr[0]), padT + 4, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function setScore(key) {
+      if (state.scoreKey === key) return;
+      const wasPlaying = state.playing;
+      stopPlayback(true);
+      state.scoreKey = key;
+      if (state.data && state.data[key] && !state.data[key].variants[state.variantKey]) {
+        state.variantKey = "baseline";
+      }
+      updateEngineBadge();
+      updateButtons();
+      updateReadouts();
+      draw();
+      if (wasPlaying) startPlayback();
+    }
+
+    function setVariant(key) {
+      if (state.variantKey === key) return;
+      const pos = currentPlaySec();
+      state.variantKey = key;
+      updateButtons();
+      updateReadouts();
+      draw();
+      if (state.playing) {
+        state.playOffsetSec = pos;
+        scheduleFrom(pos);
+      }
+    }
+
+    function setAudioSource(src) {
+      if (src === "real" && !state.refBuffer) {
+        elRefName.textContent = "Load a real recording first";
+        return;
+      }
+      if (state.audioSource === src) return;
+      const pos = currentPlaySec();
+      state.audioSource = src;
+      updateButtons();
+      if (state.playing) {
+        state.playOffsetSec = pos;
+        scheduleFrom(pos);
+      }
+    }
+
+    function setTrumpetEngine(eng) {
+      if (state.trumpetEngine === eng) return;
+      const pos = currentPlaySec();
+      state.trumpetEngine = eng;
+      updateEngineBadge();
+      updateButtons();
+      if (state.playing && !isPianoScore() && state.audioSource === "synth") {
+        state.playOffsetSec = pos;
+        scheduleFrom(pos);
+      }
+    }
+
+    btnTptV1.addEventListener("click", () => setTrumpetEngine("v1"));
+    btnTptV2.addEventListener("click", () => setTrumpetEngine("v2"));
+    btnTptV2B.addEventListener("click", () => setTrumpetEngine("v2b"));
+    btnTptV3.addEventListener("click", () => setTrumpetEngine("v3"));
+    btnTptV3B.addEventListener("click", () => setTrumpetEngine("v3b"));
+    btnLoadAubier.addEventListener("click", async () => {
+      elRefName.textContent = "Loading Eric Aubier Charlier #2...";
+      try {
+        const ac = ensureAudioContext();
+        const res = await fetch("/audio/aubier_charlier2.mp3");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const buf = await res.arrayBuffer();
+        const decoded = await ac.decodeAudioData(buf);
+        state.refBuffer = decoded;
+        state.refEnvelope = computeRmsEnvelope(decoded, state.refEnvStepSec);
+        if (state.scoreKey !== "charlier2") {
+          setScore("charlier2");
+        }
+        const sync = state.aubierCal && state.aubierCal.opening_16bars_sync;
+        if (sync) {
+          state.refOffsetSec = Number(sync.offset_sec) || 4.47;
+          state.refRate = Number(sync.rate) || 1.29;
+          refOffsetInput.value = String(state.refOffsetSec);
+          elRefOffsetVal.textContent = state.refOffsetSec.toFixed(2) + "s";
+          refRateInput.value = String(state.refRate);
+          elRefRateVal.textContent = state.refRate.toFixed(2) + "x";
+        }
+        elRefName.textContent = "Eric Aubier Charlier #2 (synced to bars 1..16)";
+        draw();
+      } catch (err) {
+        elRefName.textContent = "Could not load Aubier reference";
+      }
+    });
+
+    btnBach.addEventListener("click", () => setScore("bach_bwv846"));
+    btnSatie.addEventListener("click", () => setScore("satie_gym1"));
+    btnPianoFix.addEventListener("click", () => setScore("piano_fixture"));
+    btnTrumpet.addEventListener("click", () => setScore("trumpet"));
+    btnCharlier.addEventListener("click", () => setScore("charlier2"));
+    btnBase.addEventListener("click", () => setVariant("baseline"));
+    btnZeroshot.addEventListener("click", () => setVariant("zeroshot_q50"));
+    btnFtClassical.addEventListener("click", () => setVariant("finetuned_classical"));
+    btnFtRomantic.addEventListener("click", () => setVariant("finetuned_romantic"));
+    btnFtHuman.addEventListener("click", () => setVariant("finetuned_human"));
+    btnFtExpressive.addEventListener("click", () => setVariant("finetuned_expressive"));
+    btnFtTrumpet.addEventListener("click", () => setVariant("finetuned_trumpet"));
+    btnSrcSynth.addEventListener("click", () => setAudioSource("synth"));
+    btnSrcReal.addEventListener("click", () => setAudioSource("real"));
+    refFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      elRefName.textContent = "Decoding " + file.name + "...";
+      try {
+        const ac = ensureAudioContext();
+        const buf = await file.arrayBuffer();
+        const decoded = await ac.decodeAudioData(buf);
+        state.refBuffer = decoded;
+        state.refEnvelope = computeRmsEnvelope(decoded, state.refEnvStepSec);
+        elRefName.textContent = file.name + " (" + decoded.duration.toFixed(1) + "s)";
+        draw();
+      } catch (err) {
+        elRefName.textContent = "Could not decode audio file";
+      }
+    });
+    refOffsetInput.addEventListener("input", () => {
+      state.refOffsetSec = parseFloat(refOffsetInput.value) || 0;
+      elRefOffsetVal.textContent = state.refOffsetSec.toFixed(2) + "s";
+      draw();
+      if (state.playing && state.audioSource === "real") {
+        scheduleFrom(currentPlaySec());
+      }
+    });
+    refRateInput.addEventListener("input", () => {
+      state.refRate = parseFloat(refRateInput.value) || 1.0;
+      elRefRateVal.textContent = state.refRate.toFixed(2) + "x";
+      draw();
+      if (state.playing && state.audioSource === "real") {
+        scheduleFrom(currentPlaySec());
+      }
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (state.playing) stopPlayback(false);
+        else startPlayback();
+      } else if (e.key === "r" || e.key === "R") {
+        setAudioSource(state.audioSource === "synth" ? "real" : "synth");
+      }
+    });
+    btnPlay.addEventListener("click", () => {
+      if (state.playing) stopPlayback(false);
+      else startPlayback();
+    });
+    canvas.addEventListener("click", (e) => {
+      if (!state.data) return;
+      const rect = canvas.getBoundingClientRect();
+      const padL = 38;
+      const padR = 14;
+      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / (rect.width - padL - padR)));
+      const dur = state.data[state.scoreKey].variants[state.variantKey].duration;
+      state.playOffsetSec = frac * dur;
+      updateReadouts();
+      draw();
+      if (state.playing) scheduleFrom(state.playOffsetSec);
+    });
+    window.addEventListener("resize", draw);
+
+    Promise.all([
+      fetch("/demo_data.json").then((res) => res.json()),
+      fetch("/aubier_calibration.json").then((res) => (res.ok ? res.json() : null)).catch(() => null)
+    ])
+      .then(([json, cal]) => {
+        state.data = json;
+        state.aubierCal = cal;
+        updateEngineBadge();
+        updateButtons();
+        updateReadouts();
+        draw();
+      })
+      .catch((err) => {
+        elBadge.textContent = "Failed to load demo data: " + err.message;
+      });
+  </script>
+</body>
+</html>

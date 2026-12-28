@@ -167,6 +167,7 @@ class ExpressiveCurvePlan:
     use_tempo_rubato: bool = False
     bloom_strength: float = 0.0
     phrase_breath_quarters: float = 0.0
+    quantile_boost: float = 0.0
     _cumulative_rubato_q: list[float] = field(default_factory=list, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -208,10 +209,13 @@ class ExpressiveCurvePlan:
         return _clamp(self._interp(self.articulation_scales, q), 0.75, 1.15)
 
     def tempo_rubato_multipliers(self) -> list[tuple[Fraction, float]]:
-        """Convert log_ioi_ratios into (quarter, bpm_multiplier) points for TempoMap."""
+        """Convert log_ioi_ratios into zero mean (quarter, bpm_multiplier) points for TempoMap."""
+        if not self.log_ioi_ratios:
+            return []
+        mean_lr = sum(self.log_ioi_ratios) / len(self.log_ioi_ratios)
         out: list[tuple[Fraction, float]] = []
         for i, lr in enumerate(self.log_ioi_ratios):
-            mult = max(0.86, min(1.14, math.exp(-lr * self.rubato_scale)))
+            mult = max(0.82, min(1.18, math.exp(-(lr - mean_lr) * self.rubato_scale)))
             out.append((self.step_quarters * i, mult))
         return out
 
@@ -322,7 +326,19 @@ def extract_rich_covariates(
     n_steps = max(4, int(math.ceil(float(total_quarters / step))) + 1)
 
     ordered_notes = sorted(play_notes, key=lambda n: n.onset)
-    midis = [float(n.pitch.midi) for n in ordered_notes]
+    # Track the highest pitched voice at each distinct onset so polyphonic chords never sawtooth covariates
+    melody_notes: list[PlayNote] = []
+    if ordered_notes:
+        group: list[PlayNote] = [ordered_notes[0]]
+        for n in ordered_notes[1:]:
+            if n.onset == group[0].onset:
+                group.append(n)
+            else:
+                melody_notes.append(max(group, key=lambda x: (x.pitch.midi, -x.staff)))
+                group = [n]
+        melody_notes.append(max(group, key=lambda x: (x.pitch.midi, -x.staff)))
+
+    midis = [float(n.pitch.midi) for n in melody_notes]
     if midis:
         mean_midi = sum(midis) / len(midis)
         var = sum((m - mean_midi) ** 2 for m in midis) / len(midis)
@@ -371,14 +387,14 @@ def extract_rich_covariates(
     for i in range(n_steps):
         q = step * i
         qf = float(q)
-        while note_idx + 1 < len(ordered_notes) and ordered_notes[note_idx + 1].onset <= q:
-            prev_midi = float(ordered_notes[note_idx].pitch.midi)
+        while note_idx + 1 < len(melody_notes) and melody_notes[note_idx + 1].onset <= q:
+            prev_midi = float(melody_notes[note_idx].pitch.midi)
             note_idx += 1
 
-        if ordered_notes:
-            cur_note = ordered_notes[note_idx]
+        if melody_notes:
+            cur_note = melody_notes[note_idx]
             cur_midi = float(cur_note.pitch.midi)
-            next_midi = float(ordered_notes[note_idx + 1].pitch.midi) if note_idx + 1 < len(ordered_notes) else cur_midi
+            next_midi = float(melody_notes[note_idx + 1].pitch.midi) if note_idx + 1 < len(melody_notes) else cur_midi
             pitch_norm.append(_clamp((cur_midi - mean_midi) / std_midi, -2.0, 2.0))
             interval_in.append(_clamp((cur_midi - prev_midi) / 12.0, -1.5, 1.5))
             interval_out.append(_clamp((next_midi - cur_midi) / 12.0, -1.5, 1.5))
@@ -713,26 +729,41 @@ def generate_timestral_curves(
     rubato_scale: float = 1.0,
     bloom_strength: float = 0.0,
     phrase_breath_quarters: float = 0.0,
+    quantile_boost: float = 0.0,
+    init_context: int | None = None,
     seed: int = 42,
 ) -> ExpressiveCurvePlan:
     """Generate bounded 5 channel expressive curves using rolling phrase windows."""
     model_id = resolve_timestral_model_id(model_name)
-    clamped_strength = _clamp(float(strength), 0.0, 1.0)
+    clamped_strength = _clamp(float(strength), 0.0, 1.5)
     clamped_q = _clamp(float(quantile), 0.01, 0.99)
     anchor = _clamp(float(context_anchor), 0.0, 1.0)
     temp = _clamp(float(temperature), 0.0, 1.0)
     rub_scale = _clamp(float(rubato_scale), 0.5, 2.5)
     bloom = _clamp(float(bloom_strength), 0.0, 1.0)
     breath_q = _clamp(float(phrase_breath_quarters), 0.0, 0.35)
+    q_boost = _clamp(float(quantile_boost), 0.0, 1.5)
     rng = random.Random(seed)
     ar_rho = (0.72, 0.35, 0.68, 0.40, 0.75)
     ar_state = [0.0] * 5
     max_timing_q = (
         0.05
-        if (temp == 0.0 and rub_scale <= 1.0)
-        else _clamp(0.05 + 0.05 * temp + 0.03 * max(0.0, rub_scale - 1.0), 0.05, 0.13)
+        if (temp == 0.0 and rub_scale <= 1.0 and q_boost == 0.0 and clamped_strength <= 1.0)
+        else _clamp(
+            0.05
+            + 0.05 * temp
+            + 0.03 * max(0.0, rub_scale - 1.0)
+            + 0.025 * min(1.0, q_boost)
+            + 0.02 * max(0.0, clamped_strength - 1.0),
+            0.05,
+            0.14,
+        )
     )
-    extra_timing_gain = 0.0 if (temp == 0.0 and rub_scale <= 1.0) else (0.65 + 0.55 * temp + 0.25 * max(0.0, rub_scale - 1.0))
+    extra_timing_gain = (
+        0.0
+        if (temp == 0.0 and rub_scale <= 1.0 and q_boost == 0.0)
+        else (0.65 + 0.55 * temp + 0.25 * max(0.0, rub_scale - 1.0) + 0.20 * min(1.0, q_boost))
+    )
     cov_cont, cov_cat = extract_rich_covariates(
         play_notes,
         slur_spans,
@@ -744,7 +775,10 @@ def generate_timestral_curves(
         step_quarters=step_quarters,
     )
     total_len = len(cov_cont[0])
-    init_ctx = min(window_context, max(4, min(32, total_len // 2)))
+    if init_context is not None:
+        init_ctx = min(window_context, max(4, min(int(init_context), max(4, total_len // 2))))
+    else:
+        init_ctx = min(window_context, max(4, min(32, total_len // 2)))
     # Precompute full score expressive prior so rolling windows never collapse into damped self feedback
     full_seed = build_expressive_seed(cov_cont, total_len, style_id=style_id)
     model = forecaster if forecaster is not None else load_timestral_forecaster(model_id, device=device)
@@ -779,7 +813,7 @@ def generate_timestral_curves(
         cont_slice = [c[cur_ctx_start:pos + pred_len] for c in cov_cont]
         cat_slice = [c[cur_ctx_start:pos + pred_len] for c in cov_cat]
 
-        if temp > 0.0:
+        if temp > 0.0 or q_boost > 0.0:
             mid_pred, low_pred, high_pred = _forecast_window(
                 model, sig, ctx_slice, cont_slice, cat_slice, pred_len, clamped_q, return_bounds=True
             )
@@ -787,17 +821,29 @@ def generate_timestral_curves(
             for ch_idx in range(5):
                 rho = ar_rho[ch_idx]
                 sigma = math.sqrt(max(0.0, 1.0 - rho * rho))
+                m_mean = sum(mid_pred[ch_idx]) / max(1, pred_len)
+                ref_scale = max(1e-4, 0.25 * CHANNEL_SCALES[ch_idx])
                 seq: list[float] = []
                 for p_i in range(pred_len):
-                    ar_state[ch_idx] = rho * ar_state[ch_idx] + sigma * rng.gauss(0.0, 1.0)
-                    u = _clamp(ar_state[ch_idx] * temp * 0.60, -1.0, 1.0)
                     m_v = mid_pred[ch_idx][p_i]
                     lo_v = min(m_v, low_pred[ch_idx][p_i])
                     hi_v = max(m_v, high_pred[ch_idx][p_i])
-                    if u >= 0.0:
-                        seq.append(m_v + u * (hi_v - m_v))
+                    if q_boost > 0.0:
+                        z = (m_v - m_mean) / ref_scale
+                        u_det = math.tanh(0.85 * z) * q_boost
+                        val = m_v + u_det * ((hi_v - m_v) if u_det >= 0.0 else (m_v - lo_v))
+                        if temp > 0.0:
+                            ar_state[ch_idx] = rho * ar_state[ch_idx] + sigma * rng.gauss(0.0, 1.0)
+                            u_rand = _clamp(ar_state[ch_idx] * temp * 0.60, -1.0, 1.0)
+                            val += 0.45 * u_rand * ((hi_v - m_v) if u_rand >= 0.0 else (m_v - lo_v))
+                        seq.append(val)
                     else:
-                        seq.append(m_v + u * (m_v - lo_v))
+                        ar_state[ch_idx] = rho * ar_state[ch_idx] + sigma * rng.gauss(0.0, 1.0)
+                        u = _clamp(ar_state[ch_idx] * temp * 0.60, -1.0, 1.0)
+                        if u >= 0.0:
+                            seq.append(m_v + u * (hi_v - m_v))
+                        else:
+                            seq.append(m_v + u * (m_v - lo_v))
                 win_pred.append(seq)
         else:
             win_pred = _forecast_window(model, sig, ctx_slice, cont_slice, cat_slice, pred_len, clamped_q)
@@ -855,11 +901,15 @@ def generate_timestral_curves(
             enhanced_micro.append(_clamp(val, -max_timing_q, max_timing_q))
         smoothed[1] = enhanced_micro
 
-    log_ioi = [_clamp(v * clamped_strength, -0.16, 0.16) for v in smoothed[0]]
+    ioi_cap = 0.16 * max(1.0, min(1.35, clamped_strength))
+    vel_cap = 14.0 * max(1.0, clamped_strength)
+    cc_cap = 16.0 * max(1.0, clamped_strength)
+
+    log_ioi = [_clamp(v * clamped_strength, -ioi_cap, ioi_cap) for v in smoothed[0]]
     micro_off = [_clamp(v * clamped_strength, -max_timing_q, max_timing_q) for v in smoothed[1]]
-    vel_off = [_clamp(v * 14.0 * clamped_strength, -14.0, 14.0) for v in smoothed[2]]
+    vel_off = [_clamp(v * 14.0 * clamped_strength, -vel_cap, vel_cap) for v in smoothed[2]]
     art_scales = [_clamp(1.0 + v * clamped_strength, 0.75, 1.15) for v in smoothed[3]]
-    cc_off = [_clamp(v * 16.0 * clamped_strength, -16.0, 16.0) for v in smoothed[4]]
+    cc_off = [_clamp(v * 16.0 * clamped_strength, -cc_cap, cc_cap) for v in smoothed[4]]
 
     # Mark phrase boundaries where slur arches reset to keep rubato drift grounded
     step_f = float(step_quarters)
@@ -886,4 +936,5 @@ def generate_timestral_curves(
         use_tempo_rubato=(rub_scale > 1.0),
         bloom_strength=bloom,
         phrase_breath_quarters=breath_q,
+        quantile_boost=q_boost,
     )

@@ -19,6 +19,19 @@ These notes capture the key experimental findings so work can resume cleanly in 
 3. **Selective freezing prevents overfitting on small data**: Freezing early transformer blocks and updating only the last two blocks plus prediction head (`1.94M` of `5.21M` parameters) kept validation loss stable on only 148 training windows, though 6 validation windows is still too small to measure broad generalization.
 4. **Amplitude compression in rolling inference**: Predicted standard deviations (`pred_std`) are roughly 4x to 5x smaller than target standard deviations (`tgt_std`) on unseen rolling bars. Controlled quantile expansion (`q50` toward `q90` or `q10` based on local phrase contour) or variance aware training losses can recover more expressive range.
 
+## Satie Gymnopedie No. 1 Expressive Amplification Findings
+
+Testing the fine tuned piano checkpoint (`checkpoints/piano-romantic`) on the 16 bar two staff score (`examples/satie_gymnopedie_1.json`, 3/4 meter, 74 BPM, 83 notes) exposed four reasons the earlier Timestral output sounded too subtle or rushed:
+
+1. **Polyphonic covariate sawtooth**: Taking the first note at simultaneous onsets fed left hand bass and chord tones into `pitch_norm`, `interval_in`, `interval_out`, and `harmonic_tension`. Grouping simultaneous onsets and tracking the highest sounding voice per onset gives Timestral a clean cantabile melodic contour.
+2. **Global rubato drift**: Exponentiating raw `log_ioi_ratio` values shifted overall tempo whenever predictions carried a slight positive or negative mean (previously rushing Satie by 1.36 seconds). Subtracting the sequence mean of `log_ioi_ratio` before converting to BPM multipliers keeps total duration anchored near written tempo (39.22s vs 38.92s baseline) while widening expressive breathing to 66.8 through 86.3 BPM with finer 0.35 BPM emission steps.
+3. **Late rolling window start**: With `init_context=32` eighth note steps, bars 1 through 5 never received Timestral forecasts on a 16 bar waltz. Exposing `init_context=12` starts Timestral phrasing from bar 2 onward.
+4. **Median compression vs deterministic quantile expansion**: Expanding `q50` deviations into Timestral's own predicted `q10` to `q90` band (`quantile_boost=1.10`, `strength=1.30`, `context_anchor=0.35`, `temperature=0.15`), combined with grand staff melody weighting (1.20x right hand staff, 0.50x left hand staff), lifted velocity spread from `10.90` (baseline) and `13.15` (romantic) to `16.92` and widened melody vs accompaniment separation from `+4.5` (baseline) and `+6.6` (romantic) to `+16.3`, while keeping all 32 syncopated CC64 sustain pedal events strictly identical across variants.
+
+Auditioning all three rendered Yamaha C5 Salamander previews (`demo/audio/satie_without_timestral.mp3`, `demo/audio/satie_finetuned_romantic.mp3`, `demo/audio/satie_finetuned_expressive.mp3`) confirmed clear perceptual gains: the right hand melody floats with natural dynamic arcs over hushed, translucent left hand chords and gentle rubato without harshness or rushed cadences.
+
+The same `finetuned_expressive` preset also expands Bach BWV 846 (velocity 43 to 98, 50 unique levels, 153 tempo events, 57.25s vs 57.00s baseline) and Charlier Study No. 2 (velocity 73 to 104, 23 unique levels, 72 CC11 events, 28.89s vs 28.80s baseline).
+
 ## High Value Next Experiments
 
 1. **Expand the trumpet corpus beyond one recording**: Align multiple public domain or user supplied recordings of distinct etudes (Charlier, Arban, Brandt, orchestral excerpts) so validation runs across completely unseen pieces and players rather than bars 1 through 16 of the same piece.

@@ -1,4 +1,4 @@
-"""Render a 2 variant 1280x720 30fps Satie Gymnopedie No. 1 piano comparison video with Salamander audio."""
+"""Render a 3 variant 1280x720 30fps Satie Gymnopedie No. 1 piano comparison video with Salamander audio."""
 
 from __future__ import annotations
 
@@ -18,9 +18,11 @@ DEMO_DIR = REPO_DIR / "demo"
 ARTIFACT_DIR = DEMO_DIR / "video"
 SALAMANDER_DIR = Path(os.environ.get("SALAMANDER_DIR", str(REPO_DIR / "local_audio" / "salamander")))
 DATA_PATH = REPO_DIR / "results" / "trumpet_demo_data.json"
-WAV_PATH = DEMO_DIR / "satie_comparison_audio.wav"
-MP3_BASE_PATH = DEMO_DIR / "satie_without_timestral.mp3"
-MP3_ROM_PATH = DEMO_DIR / "satie_finetuned_romantic.mp3"
+WAV_PATH = Path("/tmp/satie_comparison_audio.wav")
+AUDIO_DIR = DEMO_DIR / "audio"
+MP3_BASE_PATH = AUDIO_DIR / "satie_without_timestral.mp3"
+MP3_ROM_PATH = AUDIO_DIR / "satie_finetuned_romantic.mp3"
+MP3_EXPR_PATH = AUDIO_DIR / "satie_finetuned_expressive.mp3"
 MP4_PATH = ARTIFACT_DIR / "satie_gymnopedie1_comparison.mp4"
 
 W, H = 1280, 720
@@ -57,14 +59,24 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "1. Without Timestral",
         "label": "Without Timestral (Rule Based Baseline)",
         "accent": (148, 163, 184),
-        "pedal_desc": "Syncopated lag CC64 pedal (identical on both)",
+        "pedal_desc": "Syncopated lag CC64 pedal (identical on all)",
+        "mp3_path": MP3_BASE_PATH,
     },
     {
         "key": "finetuned_romantic",
         "pill": "2. Fine Tuned Romantic",
         "label": "Fine Tuned Timestral 5M (Romantic)",
         "accent": (167, 139, 250),
-        "pedal_desc": "Syncopated lag CC64 pedal (identical on both)",
+        "pedal_desc": "Syncopated lag CC64 pedal (identical on all)",
+        "mp3_path": MP3_ROM_PATH,
+    },
+    {
+        "key": "finetuned_expressive",
+        "pill": "3. Fine Tuned Expressive",
+        "label": "Fine Tuned Timestral 5M (Expressive)",
+        "accent": (245, 158, 11),
+        "pedal_desc": "Quantile expansion + top voice voicing (CC64 identical)",
+        "mp3_path": MP3_EXPR_PATH,
     },
 ]
 
@@ -143,31 +155,42 @@ def pedal_release_time(cc64: list[list[float]], t_off: float, max_end: float) ->
     return min(max_end, t_off + 2.5) if down else t_off
 
 
-def slice_window_notes(variant: dict[str, Any], base_notes: list[list[Any]]) -> tuple[list[list[Any]], list[list[Any]], list[list[float]]]:
-    win_end = WIN_START_SEC + WIN_MUSIC_SEC
+def slice_window_notes(variant: dict[str, Any], base_notes: list[list[Any]]) -> tuple[list[list[Any]], list[list[Any]], list[list[float]], float]:
+    win_end_base = WIN_START_SEC + WIN_MUSIC_SEC
+    idxs = [i for i, bn in enumerate(base_notes) if WIN_START_SEC - 0.04 <= bn[0] < win_end_base - 0.04]
+    if not idxs:
+        return [], [], [], WIN_MUSIC_SEC
+    next_idx = idxs[-1] + 1
+    win_t0 = float(variant["notes"][idxs[0]][0])
+    base_t0 = float(base_notes[idxs[0]][0])
+    # Measure bar 3..9 span up to the first note of bar 10 (avoiding tied melody notes lasting into bar 12)
+    if next_idx < len(variant["notes"]):
+        win_span = max(WIN_MUSIC_SEC - 1.5, float(variant["notes"][next_idx][0]) - win_t0)
+    else:
+        win_span = WIN_MUSIC_SEC
     paired_notes: list[list[Any]] = []
     paired_base: list[list[Any]] = []
-    for n, bn in zip(variant["notes"], base_notes):
-        if WIN_START_SEC - 0.04 <= bn[0] < win_end - 0.04:
-            paired_notes.append([n[0] - WIN_START_SEC, min(n[1], win_end + 0.8) - WIN_START_SEC, n[2], n[3], n[4], n[5]])
-            paired_base.append([bn[0] - WIN_START_SEC, min(bn[1], win_end + 0.8) - WIN_START_SEC, bn[2], bn[3], bn[4], bn[5]])
+    for i in idxs:
+        n = variant["notes"][i]
+        bn = base_notes[i]
+        paired_notes.append([n[0] - win_t0, min(n[1], win_t0 + win_span + 0.6) - win_t0, n[2], n[3], n[4], n[5]])
+        paired_base.append([bn[0] - base_t0, min(bn[1], base_t0 + win_span + 0.6) - base_t0, bn[2], bn[3], bn[4], bn[5]])
     cc64_shifted: list[list[float]] = []
-    # Seed initial pedal state at 0.0s if pedal is down entering bar 3
     prev_val = 0
     for tc, val in sorted(variant.get("cc64", []), key=lambda x: x[0]):
-        if tc < WIN_START_SEC - 0.01:
+        if tc < win_t0 - 0.01:
             prev_val = int(val)
-        elif tc <= win_end + 0.4:
-            cc64_shifted.append([tc - WIN_START_SEC, int(val)])
+        elif tc <= win_t0 + win_span + 0.6:
+            cc64_shifted.append([tc - win_t0, int(val)])
     if prev_val >= 64:
         cc64_shifted.insert(0, [0.0, 127])
-    return paired_notes, paired_base, cc64_shifted
+    return paired_notes, paired_base, cc64_shifted, win_span
 
 
-def render_clip_audio(notes: list[list[Any]], cc64: list[list[float]], sample_cache: dict[str, np.ndarray]) -> np.ndarray:
-    n_samples = int(round(CLIP_SEC * SR))
+def render_clip_audio(notes: list[list[Any]], cc64: list[list[float]], sample_cache: dict[str, np.ndarray], clip_sec: float) -> np.ndarray:
+    n_samples = int(round(clip_sec * SR))
     buf = np.zeros((n_samples, 2), dtype=np.float32)
-    max_end = CLIP_SEC - 0.2
+    max_end = clip_sec - 0.2
 
     for t_on_raw, t_off_raw, midi, vel, _, _ in notes:
         t_on = max(0.0, t_on_raw)
@@ -245,6 +268,7 @@ def compute_stats(notes: list[list[Any]], bnotes: list[list[Any]], v: dict[str, 
         "bpm_min": v["bpm_min"],
         "bpm_max": v["bpm_max"],
         "cc11_count": v["cc11_count"],
+        "duration": v["duration"],
     }
 
 
@@ -267,20 +291,20 @@ def draw_intro(fonts: dict[str, ImageFont.FreeTypeFont]) -> Image.Image:
     draw.text((W // 2, 238), "Satie: Gymnopedie No. 1", font=fonts["h1"], fill=TEXT_FG, anchor="mm")
     draw.text(
         (W // 2, 306),
-        "Piano Comparison (3/4, 74 BPM): Without Timestral vs Fine Tuned Romantic",
+        "Piano Comparison (3/4, 74 BPM): Baseline vs Romantic vs Expressive",
         font=fonts["sub"],
         fill=(186, 198, 218),
         anchor="mm",
     )
-    pills = [
-        ("1. Without Timestral", (148, 163, 184)),
-        ("2. Fine Tuned Romantic", (167, 139, 250)),
-    ]
-    px = W // 2 - 256
-    for text, color in pills:
-        draw.rounded_rectangle([px, 384, px + 244, 430], radius=10, fill=(28, 33, 45), outline=color, width=2)
-        draw.text((px + 122, 407), text, font=fonts["pill"], fill=color, anchor="mm")
-        px += 268
+    pill_w = 268
+    pill_gap = 24
+    total_w = len(VARIANTS) * pill_w + (len(VARIANTS) - 1) * pill_gap
+    px = (W - total_w) // 2
+    for meta in VARIANTS:
+        color = meta["accent"]
+        draw.rounded_rectangle([px, 384, px + pill_w, 430], radius=10, fill=(28, 33, 45), outline=color, width=2)
+        draw.text((px + pill_w // 2, 407), meta["pill"], font=fonts["pill"], fill=color, anchor="mm")
+        px += pill_w + pill_gap
     draw.text(
         (W // 2, 504),
         "Bars 3 to 9 rendered with Yamaha C5 Salamander Grand Piano (5 velocity layers, syncopated CC64 pedal)",
@@ -290,7 +314,7 @@ def draw_intro(fonts: dict[str, ImageFont.FreeTypeFont]) -> Image.Image:
     )
     draw.text(
         (W // 2, 540),
-        "sheet2midi v0.4.4  |  Testing generalization on slow cantabile waltz texture",
+        "Timestral 5M  |  Testing quantile expansion, top voice tracking, and zero mean rubato",
         font=fonts["mono"],
         fill=(110, 128, 152),
         anchor="mm",
@@ -311,47 +335,48 @@ def draw_transition(fonts: dict[str, ImageFont.FreeTypeFont], meta: dict[str, An
 def draw_outro(fonts: dict[str, ImageFont.FreeTypeFont], full_stats: dict[str, dict[str, Any]]) -> Image.Image:
     img = Image.new("RGB", (W, H), BG)
     draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle([54, 52, W - 54, H - 52], radius=20, fill=CARD, outline=BORDER, width=2)
-    draw.text((W // 2, 108), "Full 16 Bar Satie Gymnopedie No. 1 Comparison", font=fonts["h2"], fill=TEXT_FG, anchor="mm")
+    draw.rounded_rectangle([54, 48, W - 54, H - 48], radius=20, fill=CARD, outline=BORDER, width=2)
+    draw.text((W // 2, 100), "Full 16 Bar Satie Gymnopedie No. 1 Comparison", font=fonts["h2"], fill=TEXT_FG, anchor="mm")
     draw.text(
-        (W // 2, 146),
+        (W // 2, 136),
         "Slow 3/4 cantabile waltz, 74 BPM, Yamaha C5 Salamander Grand Piano",
         font=fonts["body"],
         fill=TEXT_MUTED,
         anchor="mm",
     )
 
-    headers = ["Metric (16 bars)", "Without Timestral", "Fine Tuned Romantic"]
-    cols_x = [108, 575, 905]
-    y_hdr = 204
-    draw.rectangle([76, y_hdr - 18, W - 76, y_hdr + 26], fill=(30, 36, 48))
-    colors = [TEXT_MUTED, (148, 163, 184), (167, 139, 250)]
+    headers = ["Metric (16 bars)", "Without Timestral", "Fine Tuned Romantic", "Fine Tuned Expressive"]
+    cols_x = [88, 466, 718, 972]
+    y_hdr = 192
+    draw.rectangle([72, y_hdr - 18, W - 72, y_hdr + 26], fill=(30, 36, 48))
+    colors = [TEXT_MUTED] + [m["accent"] for m in VARIANTS]
     for cx, title, col in zip(cols_x, headers, colors):
         draw.text((cx, y_hdr + 4), title, font=fonts["pill"], fill=col, anchor="lm")
 
     b_s = full_stats["baseline"]
     r_s = full_stats["finetuned_romantic"]
+    e_s = full_stats["finetuned_expressive"]
     rows = [
-        ("Velocity range (unique)", f"{b_s['vel_min']}..{b_s['vel_max']} ({b_s['uniq_vel']})", f"{r_s['vel_min']}..{r_s['vel_max']} ({r_s['uniq_vel']})"),
-        ("Velocity spread (std)", f"{b_s['vel_std']:.2f}", f"{r_s['vel_std']:.2f}"),
-        ("Melody vs Accompaniment", f"{b_s['hi_lo']:+.1f}", f"{r_s['hi_lo']:+.1f}"),
-        ("Onset timing shift (max abs)", f"{max(abs(b_s['dt_min']), abs(b_s['dt_max'])):.1f}ms", f"{max(abs(r_s['dt_min']), abs(r_s['dt_max'])):.1f}ms"),
-        ("Tempo breathing (BPM)", f"{b_s['bpm_min']:.1f}..{b_s['bpm_max']:.1f}", f"{r_s['bpm_min']:.1f}..{r_s['bpm_max']:.1f}"),
-        ("CC64 sustain pedal", "Identical (+24ms / +70ms)", "Identical (+24ms / +70ms)"),
-        ("CC11 expression events", str(b_s["cc11_count"]), str(r_s["cc11_count"])),
+        ("Velocity range (unique)", f"{b_s['vel_min']}..{b_s['vel_max']} ({b_s['uniq_vel']})", f"{r_s['vel_min']}..{r_s['vel_max']} ({r_s['uniq_vel']})", f"{e_s['vel_min']}..{e_s['vel_max']} ({e_s['uniq_vel']})"),
+        ("Velocity spread (std)", f"{b_s['vel_std']:.2f}", f"{r_s['vel_std']:.2f}", f"{e_s['vel_std']:.2f}"),
+        ("Melody vs Accompaniment", f"{b_s['hi_lo']:+.1f}", f"{r_s['hi_lo']:+.1f}", f"{e_s['hi_lo']:+.1f}"),
+        ("Tempo breathing (BPM)", f"{b_s['bpm_min']:.1f}..{b_s['bpm_max']:.1f}", f"{r_s['bpm_min']:.1f}..{r_s['bpm_max']:.1f}", f"{e_s['bpm_min']:.1f}..{e_s['bpm_max']:.1f}"),
+        ("Total duration (sec)", f"{b_s['duration']:.2f}s", f"{r_s['duration']:.2f}s", f"{e_s['duration']:.2f}s"),
+        ("CC64 sustain pedal", "Identical (32 ev)", "Identical (32 ev)", "Identical (32 ev)"),
+        ("CC11 expression events", str(b_s["cc11_count"]), str(r_s["cc11_count"]), str(e_s["cc11_count"])),
     ]
     for idx, row in enumerate(rows):
-        ry = 264 + idx * 52
+        ry = 252 + idx * 52
         if idx % 2 == 1:
-            draw.rectangle([76, ry - 18, W - 76, ry + 26], fill=(20, 24, 32))
+            draw.rectangle([72, ry - 18, W - 72, ry + 26], fill=(20, 24, 32))
         for c_i, (cx, val) in enumerate(zip(cols_x, row)):
             fnt = fonts["pill"] if c_i == 0 else fonts["mono"]
-            col = TEXT_FG if c_i == 0 else (colors[c_i] if idx == len(rows) - 1 else (218, 226, 238))
+            col = TEXT_FG if c_i == 0 else (colors[c_i] if c_i == 3 else (218, 226, 238))
             draw.text((cx, ry + 4), val, font=fnt, fill=col, anchor="lm")
 
     draw.text(
-        (W // 2, 636),
-        "Strictly controlled v0.4.5 A/B: identical CC64 pedaling, only Timestral predictions differ",
+        (W // 2, 638),
+        "Strictly controlled A/B comparison: identical CC64 pedaling across all three variants",
         font=fonts["mono_sm"],
         fill=TEXT_MUTED,
         anchor="mm",
@@ -366,27 +391,29 @@ def draw_variant_base(
     win_base: list[list[Any]],
     cc64: list[list[float]],
     stats_w: dict[str, Any],
+    win_span: float,
 ) -> tuple[Image.Image, dict[str, float]]:
     img = Image.new("RGB", (W, H), BG)
     draw = ImageDraw.Draw(img)
     accent = meta["accent"]
 
     px = 36
+    pill_w = 256
     for v_m in VARIANTS:
         active = v_m["key"] == meta["key"]
         fill = (32, 38, 52) if active else (20, 24, 32)
         outline = v_m["accent"] if active else BORDER
         tcol = v_m["accent"] if active else TEXT_MUTED
-        draw.rounded_rectangle([px, 20, px + 244, 58], radius=9, fill=fill, outline=outline, width=2 if active else 1)
-        draw.text((px + 122, 39), v_m["pill"], font=fonts["pill"], fill=tcol, anchor="mm")
-        px += 258
+        draw.rounded_rectangle([px, 20, px + pill_w, 58], radius=9, fill=fill, outline=outline, width=2 if active else 1)
+        draw.text((px + pill_w // 2, 39), v_m["pill"], font=fonts["pill"], fill=tcol, anchor="mm")
+        px += pill_w + 14
 
     draw.text((36, 82), meta["label"], font=fonts["h2"], fill=TEXT_FG, anchor="lm")
     draw.text((W - 36, 82), meta["pedal_desc"], font=fonts["mono_sm"], fill=accent, anchor="rm")
 
     x0, x1 = 76, W - 36
     pw = x1 - x0
-    t_max = WIN_MUSIC_SEC + 0.6
+    t_max = win_span + 0.6
     pr_y0, pr_y1 = 108, 382
     vel_y0, vel_y1 = 406, 584
     ped_y0, ped_y1 = 602, 646
@@ -467,8 +494,7 @@ def draw_variant_base(
     footer = (
         f"Bars 3 to 9:  Vel {stats_w['vel_min']}..{stats_w['vel_max']} ({stats_w['uniq_vel']} unique)   |   "
         f"Melody vs Acc {stats_w['hi_lo']:+.1f}   |   "
-        f"Onset shift {stats_w['dt_min']:+.1f}..{stats_w['dt_max']:+.1f}ms   |   "
-        f"Tempo {stats_w['bpm_min']:.1f} BPM"
+        f"Tempo {stats_w['bpm_min']:.1f}..{stats_w['bpm_max']:.1f} BPM"
     )
     draw.text((36, 682), footer, font=fonts["mono"], fill=(203, 213, 225), anchor="lm")
 
@@ -477,24 +503,35 @@ def draw_variant_base(
 
 
 def main() -> None:
+    AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
     satie = data["satie_gym1"]["variants"]
     base_full = satie["baseline"]["notes"]
 
     sample_cache: dict[str, np.ndarray] = {}
-    clips = []
     sliced = []
+    max_win_end = WIN_MUSIC_SEC
     for meta in VARIANTS:
         v = satie[meta["key"]]
-        wn, wb, cc64 = slice_window_notes(v, base_full)
-        clips.append(render_clip_audio(wn, cc64, sample_cache))
-        sliced.append((meta, wn, wb, cc64, v))
-    print(f"Decoded {len(sample_cache)} unique Salamander stereo MP3 samples")
+        wn, wb, cc64, w_span = slice_window_notes(v, base_full)
+        max_win_end = max(max_win_end, w_span)
+        sliced.append((meta, wn, wb, cc64, v, w_span))
+
+    clip_sec = max(18.8, max_win_end + 1.1)
+    clips = [render_clip_audio(wn, cc64, sample_cache, clip_sec) for _, wn, _, cc64, _, _ in sliced]
+    print(f"Decoded {len(sample_cache)} unique Salamander stereo MP3 samples (clip_sec={clip_sec:.2f}s)")
 
     intro = np.zeros((int(round(INTRO_SEC * SR)), 2), dtype=np.float32)
     gap = np.zeros((int(round(GAP_SEC * SR)), 2), dtype=np.float32)
     outro = np.zeros((int(round(OUTRO_SEC * SR)), 2), dtype=np.float32)
-    full = np.concatenate([intro, clips[0], gap, clips[1], outro], axis=0)
+    segments: list[np.ndarray] = [intro]
+    for i, clip in enumerate(clips):
+        if i > 0:
+            segments.append(gap)
+        segments.append(clip)
+    segments.append(outro)
+    full = np.concatenate(segments, axis=0)
 
     peak = float(np.max(np.abs(full)))
     norm_scale = (0.96 / peak) if peak > 1e-6 else 1.0
@@ -512,9 +549,9 @@ def main() -> None:
         wf.setframerate(SR)
         wf.writeframes(pcm16.tobytes())
 
-    _save_mp3_from_f32(apply_chain(clips[0]), MP3_BASE_PATH)
-    _save_mp3_from_f32(apply_chain(clips[1]), MP3_ROM_PATH)
-    print(f"Wrote WAV ({full.shape[0] / SR:.2f}s) and standalone MP3s")
+    for meta, clip in zip(VARIANTS, clips):
+        _save_mp3_from_f32(apply_chain(clip), meta["mp3_path"])
+    print(f"Wrote temp WAV ({full.shape[0] / SR:.2f}s) and {len(clips)} standalone MP3s")
 
     fonts = make_fonts()
     full_stats = {m["key"]: compute_stats(satie[m["key"]]["notes"], base_full, satie[m["key"]]) for m in VARIANTS}
@@ -522,9 +559,9 @@ def main() -> None:
     outro_img = draw_outro(fonts, full_stats)
 
     bases = []
-    for meta, wn, wb, cc64, v in sliced:
+    for meta, wn, wb, cc64, v, w_span in sliced:
         sw = compute_stats(wn, wb, v)
-        b_img, geom = draw_variant_base(fonts, meta, wn, wb, cc64, sw)
+        b_img, geom = draw_variant_base(fonts, meta, wn, wb, cc64, sw, max_win_end)
         bases.append((meta, wn, b_img, geom, draw_transition(fonts, meta)))
 
     ffmpeg_cmd = [
@@ -542,7 +579,7 @@ def main() -> None:
 
     for _ in range(int(round(INTRO_SEC * FPS))):
         write_frame(intro_img)
-    clip_frames = int(round(CLIP_SEC * FPS))
+    clip_frames = int(round(clip_sec * FPS))
     gap_frames = int(round(GAP_SEC * FPS))
     for v_idx, (meta, wn, base_img, geom, trans_img) in enumerate(bases):
         if v_idx > 0:
@@ -565,7 +602,7 @@ def main() -> None:
                     d.rounded_rectangle([nx0 - 1, ny - 5, nx1 + 1, ny + 5], radius=3, fill=(255, 255, 255), outline=accent, width=2)
             px = x0 + (max(0.0, min(t_max, t_now)) / t_max) * pw
             d.line([(px, pr_y0), (px, ped_y1)], fill=(255, 255, 255), width=2)
-            d.text((W - 36, 682), f"{min(t_now, CLIP_SEC):4.1f}s / {CLIP_SEC:.1f}s", font=fonts["mono"], fill=accent, anchor="rm")
+            d.text((W - 36, 682), f"{min(t_now, clip_sec):4.1f}s / {clip_sec:.1f}s", font=fonts["mono"], fill=accent, anchor="rm")
             write_frame(frame)
     for _ in range(int(round(OUTRO_SEC * FPS))):
         write_frame(outro_img)
