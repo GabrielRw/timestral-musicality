@@ -168,6 +168,8 @@ class ExpressiveCurvePlan:
     bloom_strength: float = 0.0
     phrase_breath_quarters: float = 0.0
     quantile_boost: float = 0.0
+    accomp_velocity_offsets: list[float] = field(default_factory=list)
+    dual_voice_velocity: bool = False
     _cumulative_rubato_q: list[float] = field(default_factory=list, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -201,6 +203,11 @@ class ExpressiveCurvePlan:
 
     def velocity_delta_at(self, q: Fraction) -> int:
         return int(round(self._interp(self.velocity_offsets, q)))
+
+    def accomp_velocity_delta_at(self, q: Fraction) -> int:
+        if self.accomp_velocity_offsets:
+            return int(round(self._interp(self.accomp_velocity_offsets, q)))
+        return self.velocity_delta_at(q)
 
     def cc_delta_at(self, q: Fraction) -> int:
         return int(round(self._interp(self.cc_offsets, q)))
@@ -748,6 +755,7 @@ def generate_timestral_curves(
     quantile_boost: float = 0.0,
     init_context: int | None = None,
     seed: int = 42,
+    dual_voice_velocity: bool = False,
 ) -> ExpressiveCurvePlan:
     """Generate bounded 5 channel expressive curves using rolling phrase windows."""
     model_id = resolve_timestral_model_id(model_name)
@@ -797,6 +805,8 @@ def generate_timestral_curves(
         init_ctx = min(window_context, max(4, min(32, total_len // 2)))
     # Precompute full score expressive prior so rolling windows never collapse into damped self feedback
     full_seed = build_expressive_seed(cov_cont, total_len, style_id=style_id)
+    if dual_voice_velocity:
+        full_seed[4] = [_clamp(0.55 * full_seed[2][i] + 0.12 * cov_cont[7][i], -1.0, 1.0) for i in range(total_len)]
     model = forecaster if forecaster is not None else load_timestral_forecaster(model_id, device=device)
     sig = inspect.signature(model.forecast)
 
@@ -924,8 +934,16 @@ def generate_timestral_curves(
     log_ioi = [_clamp(v * clamped_strength, -ioi_cap, ioi_cap) for v in smoothed[0]]
     micro_off = [_clamp(v * clamped_strength, -max_timing_q, max_timing_q) for v in smoothed[1]]
     vel_off = [_clamp(v * 14.0 * clamped_strength, -vel_cap, vel_cap) for v in smoothed[2]]
+    accomp_vel_off = (
+        [_clamp(v * 14.0 * clamped_strength, -vel_cap, vel_cap) for v in smoothed[4]]
+        if dual_voice_velocity
+        else []
+    )
     art_scales = [_clamp(1.0 + v * clamped_strength, 0.75, 1.15) for v in smoothed[3]]
-    cc_off = [_clamp(v * 16.0 * clamped_strength, -cc_cap, cc_cap) for v in smoothed[4]]
+    cc_off = [
+        _clamp(v * 16.0 * clamped_strength, -cc_cap, cc_cap)
+        for v in (smoothed[2] if dual_voice_velocity else smoothed[4])
+    ]
 
     # Mark phrase boundaries where slur arches reset to keep rubato drift grounded
     step_f = float(step_quarters)
@@ -953,4 +971,6 @@ def generate_timestral_curves(
         bloom_strength=bloom,
         phrase_breath_quarters=breath_q,
         quantile_boost=q_boost,
+        accomp_velocity_offsets=accomp_vel_off,
+        dual_voice_velocity=dual_voice_velocity,
     )

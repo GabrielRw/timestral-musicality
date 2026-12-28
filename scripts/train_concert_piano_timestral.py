@@ -316,8 +316,8 @@ def _align_asap_pair(row: dict[str, str], cached_score: dict[str, Any]) -> tuple
 
     used_perf_ids: set[int] = set()
     play_notes = cached_score["play_notes"]
-    matched_by_onset: dict[float, list[tuple[int, float, float, int, float]]] = {}
-    # tuple: (midi, perf_on, perf_off, vel, expected_on)
+    matched_by_onset: dict[float, list[tuple[int, float, float, int, float, float, int]]] = {}
+    # tuple: (midi, perf_on, perf_off, vel, expected_on, nom_dur, staff)
     matched_count = 0
     for sn in play_notes:
         q_on = float(sn.onset)
@@ -338,34 +338,55 @@ def _align_asap_pair(row: dict[str, str], cached_score: dict[str, Any]) -> tuple
             used_perf_ids.add(best[3])
             matched_count += 1
             matched_by_onset.setdefault(round(q_on, 4), []).append(
-                (int(sn.pitch.midi), best[0], best[1], best[2], exp_on, max(0.03, exp_off - exp_on))
+                (int(sn.pitch.midi), best[0], best[1], best[2], exp_on, max(0.03, exp_off - exp_on), int(sn.staff))
             )
 
     match_rate = matched_count / max(1, len(play_notes))
     if match_rate < 0.55 or len(matched_by_onset) < 16:
         return None
 
+    has_multi_staff = any(x[6] >= 2 for g in matched_by_onset.values() for x in g)
     ordered_onsets = sorted(matched_by_onset.keys())
     raw_micro_q: list[float] = []
-    top_vels: list[float] = []
+    mel_raw: list[tuple[float, float]] = []
+    acc_raw: list[tuple[float, float]] = []
     top_art_samples: list[tuple[float, float]] = []
     for q_on in ordered_onsets:
         group = matched_by_onset[q_on]
-        # Highest pitched matched note represents the singing melody voice
-        top = max(group, key=lambda x: x[0])
         mean_perf_s = sum(x[1] for x in group) / len(group)
         exp_s = group[0][4]
         loc_spq = max(0.15, _piecewise_interp(beat_mid_q, local_ref_spq, q_on))
         raw_micro_q.append((mean_perf_s - exp_s) / loc_spq)
-        top_vels.append(float(top[3]))
-        actual_dur = max(0.02, top[2] - top[1])
-        nom_dur = max(0.03, top[5])
-        top_art_samples.append((q_on, _clamp(math.log(actual_dur / nom_dur), -0.25, 0.25)))
+
+        if has_multi_staff:
+            rh_notes = [x for x in group if x[6] == 1]
+            if rh_notes:
+                top = max(rh_notes, key=lambda x: x[0])
+                mel_raw.append((q_on, float(top[3])))
+                actual_dur = max(0.02, top[2] - top[1])
+                nom_dur = max(0.03, top[5])
+                top_art_samples.append((q_on, _clamp(math.log(actual_dur / nom_dur), -0.25, 0.25)))
+            else:
+                top = None
+            acc_notes = [x for x in group if (x[6] >= 2) or (rh_notes and x is not top)]
+        else:
+            top = max(group, key=lambda x: x[0])
+            mel_raw.append((q_on, float(top[3])))
+            actual_dur = max(0.02, top[2] - top[1])
+            nom_dur = max(0.03, top[5])
+            top_art_samples.append((q_on, _clamp(math.log(actual_dur / nom_dur), -0.25, 0.25)))
+            acc_notes = [x for x in group if x is not top]
+
+        if acc_notes:
+            acc_raw.append((q_on, sum(float(x[3]) for x in acc_notes) / len(acc_notes)))
+
+    if len(mel_raw) < 12:
+        return None
 
     micro_med = _rolling_median(raw_micro_q, radius=2)
     micro_samples = [(ordered_onsets[i], _clamp(raw_micro_q[i] - micro_med[i], -0.05, 0.05)) for i in range(len(ordered_onsets))]
-    vel_med = _rolling_median(top_vels, radius=8)
-    vel_samples = [(ordered_onsets[i], _clamp((top_vels[i] - vel_med[i]) / 14.0, -1.0, 1.0)) for i in range(len(ordered_onsets))]
+    vel_med = _rolling_median([v for _, v in mel_raw], radius=8)
+    vel_samples = [(mel_raw[i][0], _clamp((mel_raw[i][1] - vel_med[i]) / 14.0, -1.0, 1.0)) for i in range(len(mel_raw))]
 
     cov_cont = cached_score["cov_cont"]
     cov_cat = cached_score["cov_cat"]
@@ -376,8 +397,13 @@ def _align_asap_pair(row: dict[str, str], cached_score: dict[str, Any]) -> tuple
     micro_grid = _interp_grid(micro_samples, n_steps, step_f, 0.0)
     vel_grid = _smooth(_interp_grid(vel_samples, n_steps, step_f, 0.0), radius=1)
     art_grid = _smooth(_interp_grid(top_art_samples, n_steps, step_f, 0.0), radius=1)
-    cc_nan: list[float | None] = [None] * n_steps
-    targets = [log_ioi_grid, micro_grid, vel_grid, art_grid, cc_nan]
+    if len(acc_raw) >= 12:
+        acc_med = _rolling_median([v for _, v in acc_raw], radius=8)
+        acc_samples = [(acc_raw[i][0], _clamp((acc_raw[i][1] - acc_med[i]) / 14.0, -1.0, 1.0)) for i in range(len(acc_raw))]
+        acc_vel_grid: list[float | None] = _smooth(_interp_grid(acc_samples, n_steps, step_f, 0.0), radius=1)
+    else:
+        acc_vel_grid = [None] * n_steps
+    targets = [log_ioi_grid, micro_grid, vel_grid, art_grid, acc_vel_grid]
 
     win_len = CONTEXT_LEN + HORIZON_LEN
     if n_steps < win_len:
@@ -550,6 +576,7 @@ def stage_eval() -> dict[str, Any]:
     print("Concert pianist FT:", json.dumps(con))
 
     payload = {
+        "channel_4_role": "accomp_velocity_residual",
         "dataset_stats": json.loads((DS_DIR / "stats.json").read_text(encoding="utf-8")) if (DS_DIR / "stats.json").is_file() else {},
         "train_pieces": list(TRAIN_FOLDERS),
         "val_pieces": list(VAL_FOLDERS),

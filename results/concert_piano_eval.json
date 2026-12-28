@@ -1,11 +1,12 @@
 {
+  "channel_4_role": "accomp_velocity_residual",
   "dataset_stats": {
     "train": {
-      "pieces": 27,
-      "performances": 59,
-      "mean_match_rate": 0.8601,
-      "raw_windows": 3450,
-      "saved_windows": 2061
+      "pieces": 26,
+      "performances": 57,
+      "mean_match_rate": 0.859,
+      "raw_windows": 3360,
+      "saved_windows": 2031
     },
     "val": {
       "pieces": 6,
@@ -56,14 +57,14 @@
   "zero_shot_5m": {
     "model": "mistralai/Timestral-5M",
     "val_windows": 411,
-    "balanced_pinball_loss": 0.12969,
-    "raw_pinball_loss": 0.04467,
-    "pinball_loss": 0.04467,
-    "q10_q90_coverage": 0.8212,
+    "balanced_pinball_loss": 0.12903,
+    "raw_pinball_loss": 0.06098,
+    "pinball_loss": 0.06098,
+    "q10_q90_coverage": 0.8147,
     "channels": {
       "log_ioi_ratio": {
-        "mae": 0.07075,
-        "pearson_r": 0.2956,
+        "mae": 0.07033,
+        "pearson_r": 0.3029,
         "samples": 9864
       },
       "onset_micro_offset": {
@@ -72,19 +73,19 @@
         "samples": 9864
       },
       "velocity_residual": {
-        "mae": 0.32632,
-        "pearson_r": 0.388,
+        "mae": 0.35977,
+        "pearson_r": 0.1721,
         "samples": 9864
       },
       "articulation_ratio": {
-        "mae": 0.10044,
-        "pearson_r": 0.5201,
+        "mae": 0.10183,
+        "pearson_r": 0.4853,
         "samples": 9864
       },
       "cc11_envelope_residual": {
-        "mae": 0.0,
-        "pearson_r": 0.0,
-        "samples": 0
+        "mae": 0.32657,
+        "pearson_r": 0.1701,
+        "samples": 9864
       }
     }
   },
@@ -92,69 +93,69 @@
     "model": "/Volumes/Crucial X9/Development/New Projects/timestral-musicality/checkpoints/piano-romantic",
     "val_windows": 411,
     "balanced_pinball_loss": 0.13124,
-    "raw_pinball_loss": 0.04477,
-    "pinball_loss": 0.04477,
-    "q10_q90_coverage": 0.7459,
+    "raw_pinball_loss": 0.0618,
+    "pinball_loss": 0.0618,
+    "q10_q90_coverage": 0.738,
     "channels": {
       "log_ioi_ratio": {
-        "mae": 0.07333,
-        "pearson_r": 0.2556,
+        "mae": 0.07293,
+        "pearson_r": 0.2605,
         "samples": 9864
       },
       "onset_micro_offset": {
         "mae": 0.01618,
-        "pearson_r": 0.5338,
+        "pearson_r": 0.5342,
         "samples": 9864
       },
       "velocity_residual": {
-        "mae": 0.32788,
-        "pearson_r": 0.3976,
+        "mae": 0.36676,
+        "pearson_r": 0.1875,
         "samples": 9864
       },
       "articulation_ratio": {
-        "mae": 0.10324,
-        "pearson_r": 0.5024,
+        "mae": 0.10501,
+        "pearson_r": 0.4723,
         "samples": 9864
       },
       "cc11_envelope_residual": {
-        "mae": 0.0,
-        "pearson_r": 0.0,
-        "samples": 0
+        "mae": 0.3301,
+        "pearson_r": 0.1808,
+        "samples": 9864
       }
     }
   },
   "concert_pianist_ft": {
     "model": "/Volumes/Crucial X9/Development/New Projects/timestral-musicality/checkpoints/piano-concert",
     "val_windows": 411,
-    "balanced_pinball_loss": 0.12011,
-    "raw_pinball_loss": 0.04155,
-    "pinball_loss": 0.04155,
-    "q10_q90_coverage": 0.7645,
+    "balanced_pinball_loss": 0.11914,
+    "raw_pinball_loss": 0.05573,
+    "pinball_loss": 0.05573,
+    "q10_q90_coverage": 0.7774,
     "channels": {
       "log_ioi_ratio": {
-        "mae": 0.0643,
-        "pearson_r": 0.4369,
+        "mae": 0.06523,
+        "pearson_r": 0.4118,
         "samples": 9864
       },
       "onset_micro_offset": {
         "mae": 0.01544,
-        "pearson_r": 0.5985,
+        "pearson_r": 0.5967,
         "samples": 9864
       },
       "velocity_residual": {
-        "mae": 0.31209,
-        "pearson_r": 0.4285,
+        "mae": 0.33388,
+        "pearson_r": 0.2693,
         "samples": 9864
       },
       "articulation_ratio": {
-        "mae": 0.09878,
-        "pearson_r": 0.5183,
+        "mae": 0.09991,
+        "pearson_r": 0.4954,
         "samples": 9864
       },
       "cc11_envelope_residual": {
-        "mae": 0.0,
-        "pearson_r": 0.0,
-        "samples": 0
+        "mae": 0.30071,
+        "pearson_r": 0.2656,
+        "samples": 9864
       }
     }
   }

@@ -215,6 +215,7 @@ def main() -> None:
             "curve_temperature": 0.0,
             "curve_bloom": 0.0,
             "curve_breath": 0.0,
+            "curve_dual_voice": True,
         }
         variants = [
             ("baseline", None, None, 0.5, 0, {}),

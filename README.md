@@ -31,15 +31,15 @@
   <img src="docs/assets/satie-preview.png" alt="Satie Gymnopedie No. 1 comparison preview" width="880">
 </p>
 
-<p align="center"><sub>Strictly controlled Satie Gymnopédie No. 1 preview (bars 3 to 9, Yamaha C5 Salamander Grand Piano): identical syncopated <code>CC64</code> pedaling, with polyphonic top voice tracking feeding the fine tuned <code>Timestral-5M</code> romantic model.</sub></p>
+<p align="center"><sub>Strictly controlled 3 variant Satie Gymnopédie No. 1 preview (bars 3 to 9, Yamaha C5 Salamander Grand Piano with concert hall reverb): identical syncopated <code>CC64</code> pedaling, with dual voice <code>Timestral-5M</code> concert pianist shaping on the right hand melody and left hand waltz chords.</sub></p>
 
 ---
 
 ### 📰 What's new
 
-* **Real concert pianist checkpoint (`checkpoints/piano-concert`)** · Fine tuned `Timestral-5M` from scratch on 59 real concert pianist MIDI performances across 27 works from the [ASAP dataset](https://github.com/fosfrancesco/asap-dataset) (Schubert, Chopin, Schumann, Rachmaninoff, Debussy, Ravel, Liszt, Mozart, Beethoven). On 6 strictly held out unseen pieces (`411` windows), it beats both zero shot `Timestral-5M` and the synthetic `piano-romantic` checkpoint across rubato (`r=0.4369` vs `0.2956` / `0.2556`), micro timing (`r=0.5985`), and dynamics (`r=0.4285`).
-* **Gaussian phrase rubato smoothing & piano voicing fixes** · Smoothed `TempoMap` rubato with a 4 step Gaussian phrase filter (`sheet2midi` commit `740507a`), widened simultaneous unison deduplication to `24` ticks for rolled chords (`b9e2eb7`), added always on polyphonic chord voicing, and relaxed unanchored crescendo hairpins (`c3758b2`).
-* **Schumann Träumerei showcase (Op. 15 No. 7)** · Added the DCMLab Romantic Piano Corpus MusicXML score (`examples/schumann_traumerei.musicxml`), fixed grand staff dynamic inheritance, wired Träumerei and `Concert Pianist (ASAP)` into the interactive A/B Studio, and rendered a controlled 3 variant Salamander comparison video and MP3 previews.
+* **Dual voice melody and accompaniment shaping (`checkpoints/piano-concert`)** · Retrained `Timestral-5M` on 57 real concert pianist MIDI performances across 26 works from the [ASAP dataset](https://github.com/fosfrancesco/asap-dataset) with separate Channel 2 (right hand melody) and Channel 4 (left hand accompaniment) velocity targets (`corr=0.5583` in ground truth). On 6 strictly held out unseen pieces (`411` windows), it beats both zero shot `Timestral-5M` and the synthetic `piano-romantic` checkpoint on all 5 out of 5 channels (`0.11914` balanced pinball loss, `+56%` correlation gain on both melody and accompaniment velocity over zero shot).
+* **Concert hall convolution reverb (`scripts/piano_reverb.py`)** · Added a fast pure NumPy 3 band damped stereo concert hall impulse response (`18ms` pre delay, `160 Hz` bass cleanup, `RT60 = 1.35s` warm mid, damped air above `3.2 kHz`), applied identically to every baseline and Timestral render for realistic acoustic bloom with zero muddiness.
+* **Upgraded 3 variant Satie and Träumerei showcases** · Upgraded `demo/video/satie_gymnopedie1_comparison.mp4` from 2 to 3 variants (`Without Timestral` vs `Synthetic FT` vs `Concert Pianist FT`) matching Schumann Träumerei, regenerated all standalone MP3 previews with concert hall reverb, and refreshed `docs/assets/satie-preview.png`.
 
 ## ✨ Highlights
 
@@ -52,45 +52,45 @@
 
 ## 🎹 Satie Gymnopédie No. 1 showcase
 
-Full 16 bar comparison (3/4 meter, 74 BPM, 83 notes, rendered with Yamaha C5 Salamander Grand Piano and identical syncopated `CC64` pedaling across both variants):
+Full 16 bar comparison (3/4 meter, 74 BPM, 83 notes, rendered with Yamaha C5 Salamander Grand Piano, identical syncopated `CC64` pedaling, and identical concert hall reverb across all three variants):
 
 | Metric (16 bars) | Without Timestral | Synthetic FT | Concert Pianist FT |
 | --- | --- | --- | --- |
-| Velocity range (unique) | 27 to 70 (24) | 28 to 77 (40) | 28 to 80 (37) |
-| Velocity spread (std) | `12.06` | `13.91` | `14.11` |
-| Melody vs accompaniment | `+13.0` | `+15.1` | `+16.2` |
-| Tempo breathing (BPM) | `74.0` (fixed) | `74.0` (fixed) | `71.5` to `75.5` |
-| Total duration | `38.92s` | `39.02s` | `39.11s` |
+| Velocity range (unique) | 27 to 70 (24) | 28 to 77 (40) | 28 to 79 (34) |
+| Velocity spread (std) | `12.06` | `13.91` | `13.73` |
+| Melody vs accompaniment | `+13.0` | `+15.1` | `+15.4` |
+| Tempo breathing (BPM) | `74.0` (fixed) | `74.0` (fixed) | `71.5` to `75.4` |
+| Total duration | `38.92s` | `39.02s` | `39.10s` |
 | CC64 sustain pedal | 32 events (identical) | 32 events (identical) | 32 events (identical) |
-| CC11 expression events | 132 | 144 | 144 |
+| CC11 expression events | 132 | 144 | 143 |
 
 Listening highlights:
 
-* Transparent left hand waltz chords cushioned beneath a singing right hand melody (`+16.2` melody vs accompaniment separation with `Concert Pianist FT`).
-* Gentle, unhurried phrase breathing (`71.5` to `75.5` BPM) trained on real concert pianists with zero beat jitter.
-* Smooth melodic arch across bars 5 to 9 with zero jarring accents.
+* Transparent left hand waltz chords breathed independently beneath a singing right hand melody (`+15.4` melody vs accompaniment separation with `Concert Pianist FT`, softer accompaniment mean `42.0` vs `42.8` on Synthetic FT).
+* Gentle, unhurried phrase breathing (`71.5` to `75.4` BPM) trained on real concert pianists with zero beat jitter.
+* Warm concert hall decay (`scripts/piano_reverb.py`) applied identically across every variant, giving natural room bloom without bass muddiness.
 
 Watch, listen, and inspect the Satie assets:
 
-* **Comparison video**: [demo/video/satie_gymnopedie1_comparison.mp4](demo/video/satie_gymnopedie1_comparison.mp4) (bars 3 to 9)
+* **Comparison video**: [demo/video/satie_gymnopedie1_comparison.mp4](demo/video/satie_gymnopedie1_comparison.mp4) (3 variant comparison, bars 3 to 9)
 * **Audio previews**: [demo/audio/satie_without_timestral.mp3](demo/audio/satie_without_timestral.mp3) · [demo/audio/satie_finetuned_romantic.mp3](demo/audio/satie_finetuned_romantic.mp3) · [demo/audio/satie_finetuned_concert.mp3](demo/audio/satie_finetuned_concert.mp3)
 * **Score & MIDIs**: [examples/satie_gymnopedie_1.json](examples/satie_gymnopedie_1.json) · `demo/midi/satie_gym1_*.mid`
 
 ## 🌙 Schumann Träumerei (Op. 15 No. 7)
 
-Full piece comparison (Kinderszenen Op. 15 No. 7, 4/4 meter, 64 BPM, 468 notes, completely unseen by every model, rendered with Yamaha C5 Salamander Grand Piano and identical chord voicing and syncopated `CC64` pedaling across all three variants):
+Full piece comparison (Kinderszenen Op. 15 No. 7, 4/4 meter, 64 BPM, 468 notes, completely unseen by every model, rendered with Yamaha C5 Salamander Grand Piano, identical chord voicing, syncopated `CC64` pedaling, and concert hall reverb across all three variants):
 
 | Metric (full piece) | Without Timestral | Synthetic FT | Concert Pianist FT |
 | --- | --- | --- | --- |
-| Velocity range (unique) | 31 to 75 (37) | 34 to 82 (47) | 35 to 82 (45) |
-| Velocity spread (std) | `10.19` | `10.52` | `11.00` |
-| Melody vs accompaniment | `+9.0` | `+10.4` | `+12.3` |
-| Onset timing shift (max abs) | `0.0ms` | `17.7ms` | `97.7ms` |
-| Total duration | `140.28s` | `140.56s` | `140.63s` |
+| Velocity range (unique) | 31 to 75 (37) | 34 to 82 (47) | 33 to 83 (45) |
+| Velocity spread (std) | `10.19` | `10.52` | `11.32` |
+| Melody vs accompaniment | `+9.0` | `+10.4` | `+11.8` |
+| Onset timing shift (max abs) | `0.0ms` | `17.7ms` | `120.8ms` |
+| Total duration | `140.28s` | `140.56s` | `140.68s` |
 | CC64 sustain pedal | 102 events (identical) | 102 events (identical) | 102 events (identical) |
-| CC11 expression events | 609 | 683 | 665 |
+| CC11 expression events | 609 | 683 | 675 |
 
-Testing Träumerei uncovered and fixed four causes of heavy beginner like chords in `sheet2midi` (`performance.py` and `dynamics.py`): grand staff dynamic inheritance, simultaneous unison pitch deduplication (`<= 24` ticks for rolled chords), always on polyphonic chord voicing across both baseline and Timestral, and relaxing unanchored `cresc` hairpins back toward `p`. Adding Gaussian phrase smoothed rubato from `checkpoints/piano-concert` lifts melody vs accompaniment separation to `+12.3` and breathes gently through the ascending F major arpeggio and bar 5 repeat without jitter or rushing (`140.63s` vs `140.28s` baseline).
+Testing Träumerei uncovered and fixed four causes of heavy beginner like chords in `sheet2midi` (`performance.py` and `dynamics.py`): grand staff dynamic inheritance, simultaneous unison pitch deduplication (`<= 24` ticks for rolled chords), always on polyphonic chord voicing across both baseline and Timestral, and relaxing unanchored `cresc` hairpins back toward `p`. Dual voice `checkpoints/piano-concert` with Gaussian phrase smoothed rubato and concert hall reverb lifts melody vs accompaniment separation to `+11.8` (melody mean `60.1`, softer accompaniment mean `48.3` vs `49.4` synthetic) and breathes gently through the ascending F major arpeggio and bar 5 repeat without jitter or rushing (`140.68s` vs `140.28s` baseline).
 
 Watch, listen, and inspect the Träumerei assets:
 
@@ -161,7 +161,7 @@ flowchart LR
 | `examples/` | Score fixtures for Satie Gymnopédie No. 1, Schumann Träumerei (Op. 15 No. 7), Bach BWV 846, polyphonic piano, and expressive trumpet |
 | `data/trumpet_charlier2/` | Derived JSONL feature windows and normalization stats (`train.jsonl`, `val.jsonl`, `stats.json`), no raw copyrighted audio |
 | `results/` | Evaluation JSONs (`concert_piano_eval.json`, `trumpet_timestral_eval.json`, `demo_data.json`, `trumpet_demo_data.json`) |
-| `scripts/` | ASAP training & eval (`train_concert_piano_timestral.py`), demo export (`export_trumpet_demo.py`), video rendering (`render_traumerei_comparison_video.py`, `render_satie_comparison_video.py`, `render_piano_comparison_video.py`), and local server (`demo_server.py`) |
+| `scripts/` | ASAP training & eval (`train_concert_piano_timestral.py`), concert hall DSP reverb (`piano_reverb.py`), demo export (`export_trumpet_demo.py`), video rendering (`render_traumerei_comparison_video.py`, `render_satie_comparison_video.py`, `render_piano_comparison_video.py`), and local server (`demo_server.py`) |
 | `demo/` | Interactive studio (`trumpet_synth_demo.html`), legacy `timestral_ab_demo.html`, MIDI comparisons (`demo/midi/`), MP3 previews (`demo/audio/`), and comparison videos (`demo/video/`) |
 | `docs/` | Research notes (`RESEARCH_NOTES.md`) and README visual assets (`docs/assets/`) |
 
@@ -169,19 +169,20 @@ flowchart LR
 
 ### Real concert pianist fine tuning (`checkpoints/piano-concert`)
 
-Fine tuned from `mistralai/Timestral-5M` on **27 works / 59 real concert pianist MIDI performances** (`2,061` windows, mean alignment rate `0.8601`) from the [ASAP dataset](https://github.com/fosfrancesco/asap-dataset) (Schubert, Chopin, Schumann, Rachmaninoff, Debussy, Ravel, Liszt, Mozart, Beethoven). Evaluated identically (`symmetric_averaging=False`, `clip_nonnegative=False`) on **6 strictly held out unseen pieces / 15 performances** (`411` windows, `9,864` samples per channel: Schumann *Arabeske*, Chopin *Berceuse*, Ravel *Pavane*, Rachmaninoff *Op. 23 No. 4*, Schubert *D. 664 ii*, Beethoven *Op. 81a ii*):
+Fine tuned from `mistralai/Timestral-5M` on **26 works / 57 real concert pianist MIDI performances** (`2,031` balanced windows, mean alignment rate `0.8590`) from the [ASAP dataset](https://github.com/fosfrancesco/asap-dataset) (Schubert, Chopin, Schumann, Rachmaninoff, Debussy, Ravel, Liszt, Mozart, Beethoven) using **dual voice velocity targets** (Channel 2 right hand melody, Channel 4 left hand accompaniment; ground truth `corr=0.5583`). Evaluated identically (`symmetric_averaging=False`, `clip_nonnegative=False`) on **6 strictly held out unseen pieces / 15 performances** (`411` windows, `9,864` samples per channel: Schumann *Arabeske*, Chopin *Berceuse*, Ravel *Pavane*, Rachmaninoff *Op. 23 No. 4*, Schubert *D. 664 ii*, Beethoven *Op. 81a ii*):
 
 | Metric / Channel | Zero shot 5M | Synthetic FT (`piano-romantic`) | Concert Pianist FT (`piano-concert`) |
 | --- | --- | --- | --- |
-| Balanced pinball loss | `0.12969` | `0.13124` | **`0.12011`** |
-| Raw pinball loss | `0.04467` | `0.04477` | **`0.04155`** |
-| `q10` to `q90` coverage | `0.8212` | `0.7459` | **`0.7645`** |
-| `log_ioi_ratio` (rubato) MAE / r | `0.07075` / `0.2956` | `0.07333` / `0.2556` | **`0.06430`** / **`0.4369`** |
-| `onset_micro_offset` MAE / r | `0.01579` / `0.5635` | `0.01618` / `0.5338` | **`0.01544`** / **`0.5985`** |
-| `velocity_residual` MAE / r | `0.32632` / `0.3880` | `0.32788` / `0.3976` | **`0.31209`** / **`0.4285`** |
-| `articulation_ratio` MAE / r | `0.10044` / `0.5201` | `0.10324` / `0.5024` | **`0.09878`** / `0.5183` |
+| Balanced pinball loss | `0.12903` | `0.13124` | **`0.11914`** |
+| Raw pinball loss | `0.06098` | `0.06180` | **`0.05573`** |
+| `q10` to `q90` coverage | `0.8147` | `0.7380` | **`0.7774`** |
+| `log_ioi_ratio` (rubato) MAE / r | `0.07033` / `0.3029` | `0.07293` / `0.2605` | **`0.06523`** / **`0.4118`** |
+| `onset_micro_offset` MAE / r | `0.01579` / `0.5635` | `0.01618` / `0.5342` | **`0.01544`** / **`0.5967`** |
+| `velocity_residual` (melody) MAE / r | `0.35977` / `0.1721` | `0.36676` / `0.1875` | **`0.33388`** / **`0.2693`** |
+| `articulation_ratio` MAE / r | `0.10183` / `0.4853` | `0.10501` / `0.4723` | **`0.09991`** / **`0.4954`** |
+| `accomp_velocity_residual` (Ch 4) MAE / r | `0.32657` / `0.1701` | `0.33010` / `0.1808` | **`0.30071`** / **`0.2656`** |
 
-Real concert pianist training substantially outperforms both zero shot `Timestral-5M` and the synthetic checkpoint across rubato, micro timing, and dynamic shaping (`+48%` rubato correlation over zero shot, `+71%` over synthetic). See [results/concert_piano_eval.json](results/concert_piano_eval.json) for full metrics.
+Real concert pianist training beats both zero shot `Timestral-5M` and the synthetic checkpoint on **all 5 out of 5 channels** (`+36%` rubato correlation and `+56%` correlation on both melody and accompaniment velocity over zero shot). See [results/concert_piano_eval.json](results/concert_piano_eval.json) for full metrics.
 
 ### Synthetic piano fine tuning (`checkpoints/piano-romantic`)
 

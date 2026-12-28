@@ -13,6 +13,8 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from piano_reverb import apply_concert_hall_reverb
+
 REPO_DIR = Path(__file__).resolve().parents[1]
 DEMO_DIR = REPO_DIR / "demo"
 AUDIO_DIR = DEMO_DIR / "audio"
@@ -56,7 +58,7 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "1. Without Timestral",
         "label": "Without Timestral (Rule Based Baseline)",
         "accent": (148, 163, 184),
-        "pedal_desc": "Chord voicing + syncopated CC64 pedal (identical)",
+        "pedal_desc": "Identical voicing, CC64 pedal, and concert hall reverb",
         "mp3_path": MP3_BASE_PATH,
     },
     {
@@ -64,7 +66,7 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "2. Synthetic FT",
         "label": "Fine Tuned Timestral 5M (Synthetic Romantic)",
         "accent": (167, 139, 250),
-        "pedal_desc": "Chord voicing + syncopated CC64 pedal (identical)",
+        "pedal_desc": "Identical voicing, CC64 pedal, and concert hall reverb",
         "mp3_path": MP3_ROM_PATH,
     },
     {
@@ -72,7 +74,7 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "3. Concert Pianist FT",
         "label": "Fine Tuned Timestral 5M (ASAP Concert Pianists)",
         "accent": (34, 197, 94),
-        "pedal_desc": "Real pianist MIDI + phrase rubato (CC64 identical)",
+        "pedal_desc": "Dual voice ASAP pianist MIDI + concert hall reverb (CC64 identical)",
         "mp3_path": MP3_CON_PATH,
     },
 ]
@@ -517,7 +519,10 @@ def main() -> None:
         sliced.append((meta, wn, wb, cc64, v, w_span))
 
     clip_sec = max(CLIP_SEC, max_span + 0.55)
-    clips = [render_clip_audio(wn, cc64, sample_cache, clip_sec) for _, wn, _, cc64, _, _ in sliced]
+    clips = [
+        apply_concert_hall_reverb(render_clip_audio(wn, cc64, sample_cache, clip_sec), sr=SR)
+        for _, wn, _, cc64, _, _ in sliced
+    ]
     print(f"Decoded {len(sample_cache)} unique Salamander stereo MP3 samples (clip_sec={clip_sec:.2f}s)")
 
     intro = np.zeros((int(round(INTRO_SEC * SR)), 2), dtype=np.float32)
