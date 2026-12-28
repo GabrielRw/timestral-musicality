@@ -232,6 +232,7 @@
           <button id="btn-zeroshot" type="button">Zero Shot Timestral 5M</button>
           <button id="btn-ft-classical" type="button">Fine Tuned Timestral 5M (classical)</button>
           <button id="btn-ft-romantic" type="button">Fine Tuned Timestral 5M (romantic)</button>
+          <button id="btn-ft-concert" type="button">Concert Pianist (ASAP)</button>
           <button id="btn-ft-human" type="button">Fine Tuned Humanized</button>
           <button id="btn-ft-expressive" type="button">Fine Tuned Expressive</button>
           <button id="btn-ft-trumpet" type="button">Trumpet Timestral (Aubier)</button>
@@ -342,6 +343,7 @@
     const btnZeroshot = document.getElementById("btn-zeroshot");
     const btnFtClassical = document.getElementById("btn-ft-classical");
     const btnFtRomantic = document.getElementById("btn-ft-romantic");
+    const btnFtConcert = document.getElementById("btn-ft-concert");
     const btnFtHuman = document.getElementById("btn-ft-human");
     const btnFtExpressive = document.getElementById("btn-ft-expressive");
     const btnFtTrumpet = document.getElementById("btn-ft-trumpet");
@@ -892,6 +894,9 @@
       btnZeroshot.classList.toggle("selected", state.variantKey === "zeroshot_q50");
       btnFtClassical.classList.toggle("selected", state.variantKey === "finetuned_classical");
       btnFtRomantic.classList.toggle("selected", state.variantKey === "finetuned_romantic");
+      const hasFtConcert = Boolean(state.data && state.data[state.scoreKey] && state.data[state.scoreKey].variants.finetuned_concert);
+      btnFtConcert.style.display = hasFtConcert ? "" : "none";
+      btnFtConcert.classList.toggle("selected", state.variantKey === "finetuned_concert");
       btnFtHuman.classList.toggle("selected", state.variantKey === "finetuned_human");
       const hasFtExpr = Boolean(state.data && state.data[state.scoreKey] && state.data[state.scoreKey].variants.finetuned_expressive);
       btnFtExpressive.style.display = hasFtExpr ? "" : "none";
@@ -1025,6 +1030,7 @@
         zeroshot_q50: "#38bdf8",
         finetuned_classical: "#f59e0b",
         finetuned_romantic: "#a78bfa",
+        finetuned_concert: "#22c55e",
         finetuned_human: "#fb7185",
         finetuned_expressive: "#f59e0b",
         finetuned_trumpet: "#38bdf8"
@@ -1173,6 +1179,7 @@
     btnZeroshot.addEventListener("click", () => setVariant("zeroshot_q50"));
     btnFtClassical.addEventListener("click", () => setVariant("finetuned_classical"));
     btnFtRomantic.addEventListener("click", () => setVariant("finetuned_romantic"));
+    btnFtConcert.addEventListener("click", () => setVariant("finetuned_concert"));
     btnFtHuman.addEventListener("click", () => setVariant("finetuned_human"));
     btnFtExpressive.addEventListener("click", () => setVariant("finetuned_expressive"));
     btnFtTrumpet.addEventListener("click", () => setVariant("finetuned_trumpet"));

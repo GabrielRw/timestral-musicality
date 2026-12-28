@@ -209,13 +209,29 @@ class ExpressiveCurvePlan:
         return _clamp(self._interp(self.articulation_scales, q), 0.75, 1.15)
 
     def tempo_rubato_multipliers(self) -> list[tuple[Fraction, float]]:
-        """Convert log_ioi_ratios into zero mean (quarter, bpm_multiplier) points for TempoMap."""
+        """Convert log_ioi_ratios into smooth zero mean phrase (quarter, bpm_multiplier) points."""
         if not self.log_ioi_ratios:
             return []
-        mean_lr = sum(self.log_ioi_ratios) / len(self.log_ioi_ratios)
+        vals = self.log_ioi_ratios
+        n = len(vals)
+        # Apply a wide Gaussian phrase smoother (radius 4 eighth notes, sigma 2.0) to eliminate beat jitter
+        smoothed: list[float] = []
+        radius = 4
+        denom = 2.0 * 2.0 * 2.0
+        for i in range(n):
+            acc = 0.0
+            w_sum = 0.0
+            for j in range(max(0, i - radius), min(n, i + radius + 1)):
+                d = j - i
+                w = math.exp(-(d * d) / denom)
+                acc += vals[j] * w
+                w_sum += w
+            smoothed.append(acc / w_sum if w_sum > 0.0 else vals[i])
+        mean_lr = sum(smoothed) / n
+        lo_m, hi_m = (0.88, 1.12) if self.rubato_scale <= 1.35 else (0.82, 1.18)
         out: list[tuple[Fraction, float]] = []
-        for i, lr in enumerate(self.log_ioi_ratios):
-            mult = max(0.82, min(1.18, math.exp(-(lr - mean_lr) * self.rubato_scale)))
+        for i, lr in enumerate(smoothed):
+            mult = max(lo_m, min(hi_m, math.exp(-(lr - mean_lr) * self.rubato_scale)))
             out.append((self.step_quarters * i, mult))
         return out
 

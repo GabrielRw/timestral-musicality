@@ -1,4 +1,4 @@
-"""Render a 2 variant 1280x720 30fps Schumann Traumerei piano comparison video with Salamander audio."""
+"""Render a 3 variant 1280x720 30fps Schumann Traumerei piano comparison video with Salamander audio."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ DATA_PATH = REPO_DIR / "results" / "trumpet_demo_data.json"
 WAV_PATH = Path("/tmp/traumerei_comparison_audio.wav")
 MP3_BASE_PATH = AUDIO_DIR / "traumerei_without_timestral.mp3"
 MP3_ROM_PATH = AUDIO_DIR / "traumerei_finetuned_romantic.mp3"
+MP3_CON_PATH = AUDIO_DIR / "traumerei_finetuned_concert.mp3"
 MP4_PATH = ARTIFACT_DIR / "schumann_traumerei_comparison.mp4"
 
 W, H = 1280, 720
@@ -55,16 +56,24 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "1. Without Timestral",
         "label": "Without Timestral (Rule Based Baseline)",
         "accent": (148, 163, 184),
-        "pedal_desc": "Syncopated lag CC64 pedal (identical on both)",
+        "pedal_desc": "Chord voicing + syncopated CC64 pedal (identical)",
         "mp3_path": MP3_BASE_PATH,
     },
     {
         "key": "finetuned_romantic",
-        "pill": "2. Fine Tuned Romantic",
-        "label": "Fine Tuned Timestral 5M (Romantic)",
+        "pill": "2. Synthetic FT",
+        "label": "Fine Tuned Timestral 5M (Synthetic Romantic)",
         "accent": (167, 139, 250),
-        "pedal_desc": "Top voice tracking + syncopated CC64 pedal (identical)",
+        "pedal_desc": "Chord voicing + syncopated CC64 pedal (identical)",
         "mp3_path": MP3_ROM_PATH,
+    },
+    {
+        "key": "finetuned_concert",
+        "pill": "3. Concert Pianist FT",
+        "label": "Fine Tuned Timestral 5M (ASAP Concert Pianists)",
+        "accent": (34, 197, 94),
+        "pedal_desc": "Real pianist MIDI + phrase rubato (CC64 identical)",
+        "mp3_path": MP3_CON_PATH,
     },
 ]
 
@@ -154,7 +163,8 @@ def slice_window_notes(
     idxs = [i for i, bn in enumerate(base_notes) if bn[0] < 31.65]
     paired_notes: list[list[Any]] = []
     paired_base: list[list[Any]] = []
-    win_end = 32.85
+    last_on = float(variant["notes"][idxs[-1]][0]) if idxs else 31.54
+    win_end = max(32.85, last_on + 1.35)
     for i in idxs:
         n = variant["notes"][i]
         bn = base_notes[i]
@@ -273,13 +283,13 @@ def draw_intro(fonts: dict[str, ImageFont.FreeTypeFont]) -> Image.Image:
     draw.text((W // 2, 238), "Schumann: Traumerei", font=fonts["h1"], fill=TEXT_FG, anchor="mm")
     draw.text(
         (W // 2, 306),
-        "Kinderszenen Op. 15 No. 7 (4/4, 64 BPM): Without Timestral vs Fine Tuned Romantic",
+        "Kinderszenen Op. 15 No. 7 (4/4, 64 BPM): Baseline vs Synthetic vs Concert Pianists",
         font=fonts["sub"],
         fill=(186, 198, 218),
         anchor="mm",
     )
     pill_w = 268
-    pill_gap = 28
+    pill_gap = 24
     total_w = len(VARIANTS) * pill_w + (len(VARIANTS) - 1) * pill_gap
     px = (W - total_w) // 2
     for meta in VARIANTS:
@@ -296,7 +306,7 @@ def draw_intro(fonts: dict[str, ImageFont.FreeTypeFont]) -> Image.Image:
     )
     draw.text(
         (W // 2, 540),
-        "Timestral 5M  |  Grand staff dynamic inheritance + polyphonic top voice tracking",
+        "Timestral 5M  |  Unseen piece evaluation trained on real ASAP concert pianist MIDI",
         font=fonts["mono"],
         fill=(110, 128, 152),
         anchor="mm",
@@ -320,6 +330,7 @@ def draw_outro(fonts: dict[str, ImageFont.FreeTypeFont], full_stats: dict[str, d
     draw.rounded_rectangle([54, 48, W - 54, H - 48], radius=20, fill=CARD, outline=BORDER, width=2)
     b_s = full_stats["baseline"]
     r_s = full_stats["finetuned_romantic"]
+    c_s = full_stats["finetuned_concert"]
     draw.text((W // 2, 100), f"Full Schumann Traumerei Comparison ({b_s['total_notes']} Notes)", font=fonts["h2"], fill=TEXT_FG, anchor="mm")
     draw.text(
         (W // 2, 136),
@@ -329,34 +340,34 @@ def draw_outro(fonts: dict[str, ImageFont.FreeTypeFont], full_stats: dict[str, d
         anchor="mm",
     )
 
-    headers = ["Metric (full piece)", "Without Timestral", "Fine Tuned Romantic"]
-    cols_x = [108, 575, 905]
+    headers = ["Metric (full piece)", "Without Timestral", "Synthetic FT", "Concert Pianist FT"]
+    cols_x = [88, 466, 718, 972]
     y_hdr = 192
-    draw.rectangle([76, y_hdr - 18, W - 76, y_hdr + 26], fill=(30, 36, 48))
+    draw.rectangle([72, y_hdr - 18, W - 72, y_hdr + 26], fill=(30, 36, 48))
     colors = [TEXT_MUTED] + [m["accent"] for m in VARIANTS]
     for cx, title, col in zip(cols_x, headers, colors):
         draw.text((cx, y_hdr + 4), title, font=fonts["pill"], fill=col, anchor="lm")
     rows = [
-        ("Velocity range (unique)", f"{b_s['vel_min']} to {b_s['vel_max']} ({b_s['uniq_vel']})", f"{r_s['vel_min']} to {r_s['vel_max']} ({r_s['uniq_vel']})"),
-        ("Velocity spread (std)", f"{b_s['vel_std']:.2f}", f"{r_s['vel_std']:.2f}"),
-        ("Melody vs Accompaniment", f"{b_s['hi_lo']:+.1f}", f"{r_s['hi_lo']:+.1f}"),
-        ("Onset timing shift (max abs)", f"{max(abs(b_s['dt_min']), abs(b_s['dt_max'])):.1f}ms", f"{max(abs(r_s['dt_min']), abs(r_s['dt_max'])):.1f}ms"),
-        ("Total duration (sec)", f"{b_s['duration']:.2f}s", f"{r_s['duration']:.2f}s"),
-        ("CC64 sustain pedal", f"Identical ({b_s['cc64_count']} ev)", f"Identical ({r_s['cc64_count']} ev)"),
-        ("CC11 expression events", str(b_s["cc11_count"]), str(r_s["cc11_count"])),
+        ("Velocity range (unique)", f"{b_s['vel_min']} to {b_s['vel_max']} ({b_s['uniq_vel']})", f"{r_s['vel_min']} to {r_s['vel_max']} ({r_s['uniq_vel']})", f"{c_s['vel_min']} to {c_s['vel_max']} ({c_s['uniq_vel']})"),
+        ("Velocity spread (std)", f"{b_s['vel_std']:.2f}", f"{r_s['vel_std']:.2f}", f"{c_s['vel_std']:.2f}"),
+        ("Melody vs Accompaniment", f"{b_s['hi_lo']:+.1f}", f"{r_s['hi_lo']:+.1f}", f"{c_s['hi_lo']:+.1f}"),
+        ("Onset timing shift (max abs)", f"{max(abs(b_s['dt_min']), abs(b_s['dt_max'])):.1f}ms", f"{max(abs(r_s['dt_min']), abs(r_s['dt_max'])):.1f}ms", f"{max(abs(c_s['dt_min']), abs(c_s['dt_max'])):.1f}ms"),
+        ("Total duration (sec)", f"{b_s['duration']:.2f}s", f"{r_s['duration']:.2f}s", f"{c_s['duration']:.2f}s"),
+        ("CC64 sustain pedal", f"Identical ({b_s['cc64_count']} ev)", f"Identical ({r_s['cc64_count']} ev)", f"Identical ({c_s['cc64_count']} ev)"),
+        ("CC11 expression events", str(b_s["cc11_count"]), str(r_s["cc11_count"]), str(c_s["cc11_count"])),
     ]
     for idx, row in enumerate(rows):
         ry = 252 + idx * 52
         if idx % 2 == 1:
-            draw.rectangle([76, ry - 18, W - 76, ry + 26], fill=(20, 24, 32))
+            draw.rectangle([72, ry - 18, W - 72, ry + 26], fill=(20, 24, 32))
         for c_i, (cx, val) in enumerate(zip(cols_x, row)):
             fnt = fonts["pill"] if c_i == 0 else fonts["mono"]
-            col = TEXT_FG if c_i == 0 else (colors[c_i] if c_i == 2 else (218, 226, 238))
+            col = TEXT_FG if c_i == 0 else (colors[c_i] if c_i == 3 else (218, 226, 238))
             draw.text((cx, ry + 4), val, font=fnt, fill=col, anchor="lm")
 
     draw.text(
         (W // 2, 638),
-        "Strictly controlled A/B comparison: identical CC64 pedaling, only Timestral predictions differ",
+        "Strictly controlled A/B comparison: identical voicing and CC64 pedaling across all three",
         font=fonts["mono_sm"],
         fill=TEXT_MUTED,
         anchor="mm",
@@ -505,13 +516,20 @@ def main() -> None:
         max_span = max(max_span, w_span)
         sliced.append((meta, wn, wb, cc64, v, w_span))
 
-    clips = [render_clip_audio(wn, cc64, sample_cache, CLIP_SEC) for _, wn, _, cc64, _, _ in sliced]
-    print(f"Decoded {len(sample_cache)} unique Salamander stereo MP3 samples (clip_sec={CLIP_SEC:.2f}s)")
+    clip_sec = max(CLIP_SEC, max_span + 0.55)
+    clips = [render_clip_audio(wn, cc64, sample_cache, clip_sec) for _, wn, _, cc64, _, _ in sliced]
+    print(f"Decoded {len(sample_cache)} unique Salamander stereo MP3 samples (clip_sec={clip_sec:.2f}s)")
 
     intro = np.zeros((int(round(INTRO_SEC * SR)), 2), dtype=np.float32)
     gap = np.zeros((int(round(GAP_SEC * SR)), 2), dtype=np.float32)
     outro = np.zeros((int(round(OUTRO_SEC * SR)), 2), dtype=np.float32)
-    full = np.concatenate([intro, clips[0], gap, clips[1], outro], axis=0)
+    segs: list[np.ndarray] = [intro]
+    for i, c in enumerate(clips):
+        if i > 0:
+            segs.append(gap)
+        segs.append(c)
+    segs.append(outro)
+    full = np.concatenate(segs, axis=0)
 
     peak = float(np.max(np.abs(full)))
     norm_scale = (0.96 / peak) if peak > 1e-6 else 1.0
@@ -559,7 +577,7 @@ def main() -> None:
 
     for _ in range(int(round(INTRO_SEC * FPS))):
         write_frame(intro_img)
-    clip_frames = int(round(CLIP_SEC * FPS))
+    clip_frames = int(round(clip_sec * FPS))
     gap_frames = int(round(GAP_SEC * FPS))
     for v_idx, (meta, wn, base_img, geom, trans_img) in enumerate(bases):
         if v_idx > 0:
@@ -582,7 +600,7 @@ def main() -> None:
                     d.rounded_rectangle([nx0 - 1, ny - 5, nx1 + 1, ny + 5], radius=3, fill=(255, 255, 255), outline=accent, width=2)
             px = x0 + (max(0.0, min(t_max, t_now)) / t_max) * pw
             d.line([(px, pr_y0), (px, ped_y1)], fill=(255, 255, 255), width=2)
-            d.text((W - 36, 682), f"{min(t_now, CLIP_SEC):4.1f}s / {CLIP_SEC:.1f}s", font=fonts["mono"], fill=accent, anchor="rm")
+            d.text((W - 36, 682), f"{min(t_now, clip_sec):4.1f}s / {clip_sec:.1f}s", font=fonts["mono"], fill=accent, anchor="rm")
             write_frame(frame)
     for _ in range(int(round(OUTRO_SEC * FPS))):
         write_frame(outro_img)

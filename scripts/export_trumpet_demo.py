@@ -143,8 +143,10 @@ def main() -> None:
 
     model_zs = load_timestral_forecaster("timestral-5m", device="cpu")
     ckpt_piano = root / "checkpoints" / "piano-romantic"
+    ckpt_concert = root / "checkpoints" / "piano-concert"
     ckpt_trumpet = root / "checkpoints" / "trumpet-aubier"
     model_ft = load_timestral_forecaster(str(ckpt_piano), device="cpu")
+    model_concert = load_timestral_forecaster(str(ckpt_concert), device="cpu") if ckpt_concert.is_dir() else None
     model_tpt = load_timestral_forecaster(str(ckpt_trumpet), device="cpu") if ckpt_trumpet.is_dir() else model_ft
     charlier_full = import_charlier_js(tb / "assets/charlier-study2.js", "2")
     charlier_open = slice_score_measures(charlier_full, max_measure=16)
@@ -206,6 +208,14 @@ def main() -> None:
                 "curve_breath": 0.14,
             }
         )
+        concert_kw = {
+            "curve_strength": 0.85,
+            "curve_anchor": 0.50,
+            "curve_rubato": 1.20,
+            "curve_temperature": 0.0,
+            "curve_bloom": 0.0,
+            "curve_breath": 0.0,
+        }
         variants = [
             ("baseline", None, None, 0.5, 0, {}),
             ("zeroshot_q50", "timestral-5m", model_zs, 0.5, 0, {}),
@@ -221,6 +231,8 @@ def main() -> None:
                 expr_kw,
             ),
         ]
+        if inst == "piano" and model_concert is not None:
+            variants.append(("finetuned_concert", str(ckpt_concert), model_concert, 0.5, 1, concert_kw))
         if inst == "trumpet":
             variants.append(("finetuned_trumpet", str(ckpt_trumpet), model_tpt, 0.5, 1, human_kw))
         score_out: dict = {"title": title, "instrument": inst, "variants": {}}

@@ -43,7 +43,24 @@ Testing `checkpoints/piano-romantic` on the full DCMLab Romantic Piano Corpus Mu
 2. **Restoring `a tempo` after ritardandi**: Added `a tempo` marks at measures 9 and 17 plus identical harmonic syncopated `CC64` pedaling (`102` events) across every variant so bars 9 to 22 return to `64` BPM after bar 8's `rit.`.
 3. **Controlled comparison (`Without Timestral` vs `Fine Tuned Romantic`)**: After adding unison deduplication, always on polyphonic chord voicing, and unanchored hairpin relaxation (`sheet2midi` commit `c3758b2`), duplicate unison strikes dropped to zero across the opening A section (`duplicate_unison_groups=0`). On the full piece (`468` notes, identical `102` `CC64` events), `Fine Tuned Romantic` expanded velocity from `31` to `75` (`37` unique) to `34` to `82` (`47` unique), raised velocity spread from `10.19` to `10.52`, lifted melody vs accompaniment separation from `+9.0` to `+10.4` (up from `+1.8` / `+3.3` before voicing), increased `CC11` events from `609` to `683`, and added smooth agogic timing up to `17.7ms` (`140.56s` vs `140.28s` baseline).
 4. **Acoustic chord voicing audit & audio check**: On the 5 note bar 4 chord (`t=13.12s`), inner voices were cushioned from velocity `80` down to `38` and `34` (`[60, 53, 38, 34, 59]`). On the bar 6 climax chord (`t=20.62s`), soprano `A5` sings warmly at `82` (`[60, 61, 61, 61, 82]`, `+21` units over every inner voice instead of flat `84`). The previous `-10.5 dBFS` `F2+F2` and `-11.4 dBFS` `C4+C4` double strikes disappeared completely. Listening to `demo/audio/traumerei_without_timestral.mp3` and `demo/audio/traumerei_finetuned_romantic.mp3` confirmed the heavy beginner chord banging is gone, inner harmonies feel warm and translucent, and the melody sings clearly with natural phrase relaxation back toward `p`. Satie Gymnopédie No. 1 also improved (`mel/acc` separation `+13.0` baseline and `+15.1` romantic, `40` unique velocities).
-5. **Diagnostic note**: The experimental `finetuned_human` and `finetuned_expressive` exports produced `471` notes on Träumerei instead of `468` (down from `482` after unison deduplication) and remain excluded from the showcase.
+5. **Diagnostic note**: The experimental `finetuned_human` and `finetuned_expressive` exports now also match `468` exact notes after widening unison deduplication to `24` ticks (`sheet2midi` commit `b9e2eb7`).
+
+## Real Concert Pianist Fine Tuning (`checkpoints/piano-concert`)
+
+Fine tuned `mistralai/Timestral-5M` directly on real concert pianist performances from the ASAP dataset (`fosfrancesco/asap-dataset`, raw MIDI + MusicXML + human verified beat annotations; raw copyrighted files kept strictly outside git under `/tmp/asap_concert_piano/`):
+
+* **Script**: `scripts/train_concert_piano_timestral.py` (beat annotation guided note alignment, local 16 beat rolling median centering for `log_ioi_ratio` and top singing voice `velocity_residual`, `NaN` masking for missing `CC11` on acoustic piano).
+* **Train split**: 27 works, 59 performances (Schubert, Chopin, Schumann, Rachmaninoff, Debussy, Ravel, Liszt, Mozart, Beethoven), mean match rate `0.8601`, `2,061` balanced windows (`context=48`, `horizon=24`, `stride=16`).
+* **Held out validation split**: 6 unseen pieces, 15 performances (Schumann *Arabeske*, Chopin *Berceuse*, Ravel *Pavane*, Rachmaninoff *Op. 23 No. 4*, Schubert *D. 664 ii*, Beethoven *Op. 81a ii*), mean match rate `0.8872`, `411` windows, zero piece leakage.
+* **Training curve**: 6 epochs run (best at epoch 3, patience 3, `lr=1.5e-4`, `smooth_weight=0.15`), validation loss dropped from `0.15745` to `0.14652` in under 3 minutes on CPU.
+* **3 way benchmark on unseen concert pianist windows (`results/concert_piano_eval.json`)**:
+  * Balanced pinball loss: `0.12969` (zero shot) vs `0.13124` (synthetic FT, worse than zero shot) vs **`0.12011`** (concert pianist FT, `7.4%` better than zero shot).
+  * Rubato (`log_ioi_ratio`) Pearson `r`: `0.2956` (zero shot) vs `0.2556` (synthetic FT) vs **`0.4369`** (concert pianist FT).
+  * Micro timing (`onset_micro_offset`) Pearson `r`: `0.5635` (zero shot) vs `0.5338` (synthetic FT) vs **`0.5985`** (concert pianist FT).
+  * Velocity (`velocity_residual`) Pearson `r`: `0.3880` (zero shot) vs `0.3976` (synthetic FT) vs **`0.4285`** (concert pianist FT).
+* **Unseen listening audit with Gaussian phrase rubato (`sheet2midi` commit `740507a`)**:
+  * On Schumann *Träumerei* (`468` exact notes, `102` identical `CC64` events), `finetuned_concert` raised melody vs accompaniment separation to `+12.3` (vs `+10.4` synthetic, `+9.0` baseline), lifted velocity std to `11.00`, and produced smooth phrase breathing (`140.63s` vs `140.28s` baseline) with zero jitter.
+  * On Satie *Gymnopédie No. 1* (`83` exact notes, `32` identical `CC64` events), `finetuned_concert` lifted melody vs accompaniment separation to `+16.2` (vs `+15.1` synthetic, `+13.0` baseline) with gentle `71.5` to `75.5` BPM tempo breathing (`39.11s` vs `38.92s` baseline).
 
 ## High Value Next Experiments
 

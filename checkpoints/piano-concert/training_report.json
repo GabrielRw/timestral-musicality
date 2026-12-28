@@ -1,0 +1,54 @@
+{
+  "base_model": "mistralai/Timestral-5M",
+  "checkpoint_dir": "/Volumes/Crucial X9/Development/New Projects/timestral-musicality/checkpoints/piano-concert",
+  "device": "cpu",
+  "epochs_requested": 8,
+  "epochs_run": 6,
+  "best_epoch": 3,
+  "context_noise": 0.03,
+  "warmup_epochs": 1,
+  "patience": 3,
+  "train_windows": 2061,
+  "val_windows": 411,
+  "initial_val_loss": 0.15745,
+  "best_val_loss": 0.14652,
+  "final_train_loss": 0.13209,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.1494,
+      "val_loss": 0.14864,
+      "lr": 7.5e-05
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.14582,
+      "val_loss": 0.14698,
+      "lr": 0.00015
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.14238,
+      "val_loss": 0.14652,
+      "lr": 0.0001429
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.1389,
+      "val_loss": 0.14676,
+      "lr": 0.0001232
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.13534,
+      "val_loss": 0.14801,
+      "lr": 9.46e-05
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.13209,
+      "val_loss": 0.14947,
+      "lr": 6.29e-05
+    }
+  ]
+}

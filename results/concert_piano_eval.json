@@ -1,0 +1,161 @@
+{
+  "dataset_stats": {
+    "train": {
+      "pieces": 27,
+      "performances": 59,
+      "mean_match_rate": 0.8601,
+      "raw_windows": 3450,
+      "saved_windows": 2061
+    },
+    "val": {
+      "pieces": 6,
+      "performances": 15,
+      "mean_match_rate": 0.8872,
+      "raw_windows": 411,
+      "saved_windows": 411
+    }
+  },
+  "train_pieces": [
+    "Schubert/Impromptu_op.90_D.899/1",
+    "Schubert/Impromptu_op.90_D.899/3",
+    "Schubert/Impromptu_op142/3",
+    "Schubert/Piano_Sonatas/664-1",
+    "Schubert/Piano_Sonatas/894-2",
+    "Schubert/Moment_Musical_no_1",
+    "Schubert/Moment_musical_no_3",
+    "Chopin/Barcarolle",
+    "Chopin/Ballades/1",
+    "Chopin/Ballades/2",
+    "Chopin/Ballades/3",
+    "Chopin/Etudes_op_10/3",
+    "Chopin/Etudes_op_25/1",
+    "Chopin/Sonata_3/3rd",
+    "Schumann/Kreisleriana/2",
+    "Schumann/Kreisleriana/4",
+    "Schumann/Kreisleriana/6",
+    "Rachmaninoff/Preludes_op_23/6",
+    "Rachmaninoff/Preludes_op_32/5",
+    "Rachmaninoff/Preludes_op_32/10",
+    "Debussy/Images_Book_1/1_Reflets_dans_lEau",
+    "Ravel/Miroirs/3_Une_Barque",
+    "Liszt/Annees_de_pelerinage_2/1_Gondoliera",
+    "Liszt/Concert_Etude_S145/1",
+    "Mozart/Piano_Sonatas/12-2",
+    "Beethoven/Piano_Sonatas/11-2",
+    "Beethoven/Piano_Sonatas/17-2",
+    "Beethoven/Piano_Sonatas/24-2"
+  ],
+  "val_pieces": [
+    "Schumann/Arabeske",
+    "Chopin/Berceuse_op_57",
+    "Ravel/Pavane",
+    "Rachmaninoff/Preludes_op_23/4",
+    "Schubert/Piano_Sonatas/664-2",
+    "Beethoven/Piano_Sonatas/26-2"
+  ],
+  "zero_shot_5m": {
+    "model": "mistralai/Timestral-5M",
+    "val_windows": 411,
+    "balanced_pinball_loss": 0.12969,
+    "raw_pinball_loss": 0.04467,
+    "pinball_loss": 0.04467,
+    "q10_q90_coverage": 0.8212,
+    "channels": {
+      "log_ioi_ratio": {
+        "mae": 0.07075,
+        "pearson_r": 0.2956,
+        "samples": 9864
+      },
+      "onset_micro_offset": {
+        "mae": 0.01579,
+        "pearson_r": 0.5635,
+        "samples": 9864
+      },
+      "velocity_residual": {
+        "mae": 0.32632,
+        "pearson_r": 0.388,
+        "samples": 9864
+      },
+      "articulation_ratio": {
+        "mae": 0.10044,
+        "pearson_r": 0.5201,
+        "samples": 9864
+      },
+      "cc11_envelope_residual": {
+        "mae": 0.0,
+        "pearson_r": 0.0,
+        "samples": 0
+      }
+    }
+  },
+  "synthetic_piano_ft": {
+    "model": "/Volumes/Crucial X9/Development/New Projects/timestral-musicality/checkpoints/piano-romantic",
+    "val_windows": 411,
+    "balanced_pinball_loss": 0.13124,
+    "raw_pinball_loss": 0.04477,
+    "pinball_loss": 0.04477,
+    "q10_q90_coverage": 0.7459,
+    "channels": {
+      "log_ioi_ratio": {
+        "mae": 0.07333,
+        "pearson_r": 0.2556,
+        "samples": 9864
+      },
+      "onset_micro_offset": {
+        "mae": 0.01618,
+        "pearson_r": 0.5338,
+        "samples": 9864
+      },
+      "velocity_residual": {
+        "mae": 0.32788,
+        "pearson_r": 0.3976,
+        "samples": 9864
+      },
+      "articulation_ratio": {
+        "mae": 0.10324,
+        "pearson_r": 0.5024,
+        "samples": 9864
+      },
+      "cc11_envelope_residual": {
+        "mae": 0.0,
+        "pearson_r": 0.0,
+        "samples": 0
+      }
+    }
+  },
+  "concert_pianist_ft": {
+    "model": "/Volumes/Crucial X9/Development/New Projects/timestral-musicality/checkpoints/piano-concert",
+    "val_windows": 411,
+    "balanced_pinball_loss": 0.12011,
+    "raw_pinball_loss": 0.04155,
+    "pinball_loss": 0.04155,
+    "q10_q90_coverage": 0.7645,
+    "channels": {
+      "log_ioi_ratio": {
+        "mae": 0.0643,
+        "pearson_r": 0.4369,
+        "samples": 9864
+      },
+      "onset_micro_offset": {
+        "mae": 0.01544,
+        "pearson_r": 0.5985,
+        "samples": 9864
+      },
+      "velocity_residual": {
+        "mae": 0.31209,
+        "pearson_r": 0.4285,
+        "samples": 9864
+      },
+      "articulation_ratio": {
+        "mae": 0.09878,
+        "pearson_r": 0.5183,
+        "samples": 9864
+      },
+      "cc11_envelope_residual": {
+        "mae": 0.0,
+        "pearson_r": 0.0,
+        "samples": 0
+      }
+    }
+  }
+}
