@@ -78,7 +78,7 @@ Watch, listen, and inspect the Satie assets:
 
 ## 🌙 Schumann Träumerei (Op. 15 No. 7)
 
-Full piece comparison (Kinderszenen Op. 15 No. 7, 4/4 meter, 64 BPM, 468 notes, completely unseen by every model, rendered through the shared physical Yamaha C5 Salamander synth and concert hall reverb):
+Full piece comparison (Kinderszenen Op. 15 No. 7, 4/4 meter, 64 BPM, 461 notes, completely unseen by every model, rendered through the shared physical Yamaha C5 Salamander synth and concert hall reverb):
 
 | Metric (full piece) | Without Timestral | Synthetic FT | Concert Pianist V2 |
 | --- | --- | --- | --- |
@@ -90,7 +90,7 @@ Full piece comparison (Kinderszenen Op. 15 No. 7, 4/4 meter, 64 BPM, 468 notes, 
 | CC64 sustain pedal | 102 binary | 102 binary | **161 continuous (45 levels)** |
 | CC11 expression events | 609 | 683 | 602 |
 
-Testing Träumerei uncovered and fixed four causes of heavy beginner like chords in `sheet2midi` (`performance.py` and `dynamics.py`): grand staff dynamic inheritance, simultaneous unison pitch deduplication (`<= 24` ticks for rolled chords), always on polyphonic chord voicing across both baseline and Timestral, and relaxing unanchored `cresc` hairpins back toward `p`. Upgrading to V2 `checkpoints/piano-concert` adds learned continuous `CC64` half pedaling (`161` events, `45` levels), learned hand asynchrony (up to `25.9ms`), slow coherent phrase steering, and lifts melody vs accompaniment separation to **`+13.6`** (`std=11.98`, `52` unique velocities) while keeping overall tempo tightly grounded (`140.77s` vs `140.28s` baseline).
+Testing Träumerei uncovered and fixed four causes of heavy beginner like chords in `sheet2midi` (`performance.py` and `dynamics.py`): grand staff dynamic inheritance, simultaneous unison pitch deduplication (`<= 24` ticks for rolled chords), always on polyphonic chord voicing across both baseline and Timestral, and relaxing unanchored `cresc` hairpins back toward `p`. We also deduplicated tied same pitch grace notes (`ornaments.py`), moved piano acciaccaturas pre beat, and locked chord onsets cleanly together (`0.0ms` unintended chord spread). Upgrading to V2 `checkpoints/piano-concert` adds learned continuous `CC64` half pedaling (`161` events, `45` levels), slow coherent phrase steering, and lifts melody vs accompaniment separation to **`+13.6`** (`std=11.98`, `52` unique velocities) while keeping overall tempo tightly grounded (`140.77s` vs `140.28s` baseline).
 
 Watch, listen, and inspect the Träumerei assets:
 

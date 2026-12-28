@@ -75,7 +75,7 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "3. Concert Pianist FT",
         "label": "Fine Tuned Timestral 5M (ASAP Concert Pianists)",
         "accent": (34, 197, 94),
-        "pedal_desc": "ASAP V2: half pedal, hand async, rubato",
+        "pedal_desc": "ASAP V2: half pedal, dual voice, rubato",
         "mp3_path": MP3_CON_PATH,
     },
 ]

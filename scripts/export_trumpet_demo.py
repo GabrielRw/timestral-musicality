@@ -218,7 +218,7 @@ def main() -> None:
             "curve_piano_v2": True,
             "curve_style_profile": (1.55, 1.55, 1.35, 0.82),
             "curve_phrase_intensity": 0.65,
-            "curve_hand_asynchrony": 1.10,
+            "curve_hand_asynchrony": 0.0,
             "curve_use_learned_pedal": True,
         }
         variants = [

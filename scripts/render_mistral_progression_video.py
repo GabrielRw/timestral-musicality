@@ -107,8 +107,8 @@ STEP_META: list[dict[str, Any]] = [
         "pill": "3. + Timestral Concert",
         "title": "3. + Timestral 5M Concert Pianist",
         "trans_title": "3. + Timestral 5M Concert Pianist",
-        "trans_desc": "Adds ASAP V2 rubato, dual voice phrasing, hand async, and half pedal",
-        "short_desc": "ASAP V2: half pedal, hand async, rubato",
+        "trans_desc": "Adds ASAP V2 rubato, dual voice phrasing, and continuous half pedal",
+        "short_desc": "ASAP V2: half pedal, dual voice, rubato",
         "accent": MISTRAL_ORANGE,
         "pedal_fill": (142, 48, 12),
         "pedal_outline": (255, 138, 36),
@@ -228,7 +228,13 @@ def build_pure_midi_variant(score: ScoreIR, fixed_bpm: float, out_midi_path: Pat
     for pn in play_notes:
         if pn.id in skip_ids:
             continue
-        grace_evs, main_on, main_dur = expand_graces(pn.onset, pn.duration, pn.graces)
+        grace_evs, main_on, main_dur = expand_graces(
+            pn.onset,
+            pn.duration,
+            pn.graces,
+            principal_midi=pn.pitch.midi,
+            pre_beat_acciaccatura=True,
+        )
         for g_midi, g_on, g_dur, _ in grace_evs:
             t_on = max(0, int(round(float(g_on) * PPQ)))
             t_off = max(t_on + 12, int(round(float(g_on + g_dur) * PPQ)))
@@ -642,7 +648,7 @@ def draw_outro(
     draw.text((248, 72), "3 Step Progression: Raw MIDI to Concert Pianist", font=fonts["h2"], fill=TEXT_FG, anchor="lm")
     draw.text(
         (248, 110),
-        "Schumann Traumerei (468 notes) and Satie Gymnopedie No. 1 (83 notes) · Half pedal synth, same loudness",
+        f"Schumann Traumerei ({sch['concert']['total_notes']} notes) and Satie Gymnopedie No. 1 ({sat['concert']['total_notes']} notes) · Half pedal synth, same loudness",
         font=fonts["mono_sm"],
         fill=TEXT_MUTED,
         anchor="lm",
