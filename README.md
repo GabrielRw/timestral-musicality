@@ -1,66 +1,148 @@
-# timestral-musicality
+<p align="center">
+  <img src="docs/assets/logo.png" alt="timestral-musicality" width="640">
+</p>
 
-Research repository for expressive musicality experiments built on `mistralai/Timestral-5M`.
+<h1 align="center">timestral-musicality</h1>
 
-The core idea is to repurpose a compact 5M parameter time series forecaster (`Timestral-5M`) as a phrase aware musical expression predictor over five continuous performance channels:
+<p align="center">
+  <b>Expressive musicality experiments fine tuning Mistral Timestral 5M on piano and trumpet performances.</b><br>
+  Repurposing a 5M parameter time series forecaster to predict rubato, micro timing, dynamics, articulation, and breath expression.
+</p>
 
-1. `log_ioi_ratio` (local rubato and timing elasticity)
-2. `onset_micro_offset` (micro timing placement around the beat grid)
-3. `velocity_residual` (note level dynamic shaping)
-4. `articulation_ratio` (legato to detached duration ratio)
-5. `cc11_envelope_residual` (continuous phrase expression and breath envelope)
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue?style=flat-square"></a>
+  <img alt="Model: Timestral 5M" src="https://img.shields.io/badge/Model-Timestral_5M-f59e0b?style=flat-square">
+  <img alt="Checkpoints: Piano + Trumpet" src="https://img.shields.io/badge/Checkpoints-Piano_%2B_Trumpet-7c3aed?style=flat-square">
+  <img alt="Demos: Satie + Bach + Charlier" src="https://img.shields.io/badge/Demos-Satie_%2B_Bach_%2B_Charlier-16a34a?style=flat-square">
+  <img alt="Studio: Interactive A/B" src="https://img.shields.io/badge/Studio-Interactive_A%2FB-0f172a?style=flat-square">
+</p>
 
-## What Is Included
+<p align="center">
+  <a href="#-highlights">Highlights</a> ·
+  <a href="#-satie-gymnopédie-no-1-showcase">Satie Demo</a> ·
+  <a href="#-get-started">Get started</a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="#-checkpoints--benchmarks">Checkpoints</a> ·
+  <a href="#-research-notes">Research</a>
+</p>
 
-* `src/timestral_musicality/`: core inference (`timestral_curves.py`), dataset preparation (`dataset.py`), piano fine tuning (`finetune_piano.py`), and trumpet fine tuning (`finetune_trumpet.py`).
-* `examples/`: committed score fixtures for Satie Gymnopedie No. 1 (`satie_gymnopedie_1.json`), Bach Prelude in C BWV 846 (`bach_prelude_c_bwv846.json`), polyphonic piano (`piano_polyphonic.musicxml`), and expressive trumpet (`solo_trumpet_expressive.json`).
-* `checkpoints/piano-romantic/`: fine tuned `Timestral-5M` checkpoint trained on classical and romantic piano performance windows (20 MB `model.safetensors`, config, and training report).
-* `checkpoints/trumpet-aubier/`: fine tuned `Timestral-5M` checkpoint adapted from the piano checkpoint using selective freezing (last two transformer blocks plus prediction head) on Charlier Study No. 2 bars 17 through 75 (20 MB `model.safetensors`, config, and training report).
-* `data/trumpet_charlier2/`: derived JSONL feature windows and normalization stats (`train.jsonl`, `val.jsonl`, `stats.json`). No copyrighted raw audio is committed.
-* `results/`: evaluation JSONs including `trumpet_timestral_eval.json`, `demo_data.json`, and `trumpet_demo_data.json`.
-* `scripts/`: benchmarking, demo export (`export_trumpet_demo.py`), comparison video rendering (`render_satie_comparison_video.py`, `render_piano_comparison_video.py`), and local demo server (`demo_server.py`).
-* `demo/`: interactive A/B Studio (`trumpet_synth_demo.html`) with Satie, Bach, polyphonic piano, Charlier Study No. 2, and expressive trumpet tabs (plus WebAudio piano fallback when local Salamander samples are absent), legacy `timestral_ab_demo.html`, generated MIDI comparisons (`demo/midi/`), MP3 previews (`demo/audio/`), and MP4 comparison videos (`demo/video/`).
-* `docs/RESEARCH_NOTES.md`: findings, honest evaluation caveats, Satie musicality experiments, and next experiments for continuing this work.
+<p align="center">
+  <img src="docs/assets/satie-preview.png" alt="Satie Gymnopedie No. 1 comparison preview" width="880">
+</p>
 
-## Key Results
+<p align="center"><sub>Strictly controlled Satie Gymnopédie No. 1 preview (bars 3 to 9, Yamaha C5 Salamander Grand Piano): identical syncopated <code>CC64</code> pedaling, with polyphonic top voice tracking feeding the fine tuned <code>Timestral-5M</code> romantic model.</sub></p>
 
-### Satie Gymnopedie No. 1 (Piano Musicality and Expressive Amplification)
+---
 
-Full 16 bar comparison (3/4, 74 BPM, 83 notes, rendered with Yamaha C5 Salamander Grand Piano and identical syncopated CC64 pedaling across all variants):
+### 📰 What's new
 
-| Metric (16 bars) | Without Timestral | Fine Tuned Romantic | Fine Tuned Expressive |
-| --- | --- | --- | --- |
-| Velocity range (unique) | 38 to 66 (9) | 34 to 74 (28) | 22 to 80 (34) |
-| Velocity spread (std) | `10.90` | `13.15` | `16.92` |
-| Melody vs accompaniment | `+4.5` | `+6.6` | `+16.3` |
-| Tempo breathing (BPM) | `74.0` (fixed) | `74.0` (fixed) | `66.8` to `86.3` (82 events) |
-| Total duration | `38.92s` | `39.02s` | `39.22s` |
-| CC64 sustain pedal | 32 events (identical) | 32 events (identical) | 32 events (identical) |
-| CC11 expression events | 132 | 144 | 125 |
+* **Polyphonic top voice tracking** · `extract_rich_covariates()` now follows the highest sounding voice at simultaneous onsets, eliminating left hand chord sawtooth jumps and producing a markedly more musical `Fine Tuned Romantic` contour on Satie Gymnopédie No. 1.
+* **Complete Satie assets & interactive A/B Studio** · Added the two staff Satie and Bach example scores under `examples/`, the updated `demo/trumpet_synth_demo.html` studio (with WebAudio piano fallback when local Salamander samples are absent), and the fixed `scripts/demo_server.py`.
+* **Two fine tuned checkpoints included** · Committed `checkpoints/piano-romantic` (20 MB, 26.4% validation loss reduction on classical and romantic piano windows) and `checkpoints/trumpet-aubier` (20 MB, selectively frozen adaptation on Charlier Study No. 2).
 
-Five targeted musicality upgrades power the `finetuned_expressive` preset:
+## ✨ Highlights
 
-1. **Polyphonic top voice tracking**: `extract_rich_covariates()` tracks the highest sounding pitch per onset so left hand chords no longer inject sawtooth jumps into melodic pitch, interval, and harmonic tension covariates.
-2. **Deterministic quantile envelope expansion**: `quantile_boost` expands Timestral `q50` phrase deviations into its own predicted `q10` to `q90` uncertainty band instead of collapsing toward flat medians, with optional subtle AR(1) micro variation.
-3. **Zero mean tempo preserving rubato**: `tempo_rubato_multipliers()` removes the global mean of `log_ioi_ratio` before scaling tempo (widened to 0.82 to 1.18 with finer 0.35 BPM emission), keeping total duration within 0.3 seconds of written tempo on Satie instead of rushing.
-4. **Earlier rolling inference start**: `init_context` allows rolling Timestral inference to begin after 12 steps (bar 2) instead of waiting 32 steps (bar 5).
-5. **Grand staff melody weighting**: in expressive grand staff piano mode, Timestral velocity residuals weight 1.20x onto the right hand melody staff and 0.50x onto the left hand accompaniment staff.
+* 🎹 **Five continuous expression channels.** Predicts `log_ioi_ratio` (rubato), `onset_micro_offset` (micro timing), `velocity_residual` (dynamic shaping), `articulation_ratio` (legato to detached duration), and `cc11_envelope_residual` (phrase breath envelope) relative to the written score.
+* 🎼 **Polyphonic top voice awareness.** Groups simultaneous piano onsets and tracks the highest sounding pitch so melody contour, leaps, and harmonic tension stay smooth across grand staff textures.
+* 🎺 **Piano and trumpet checkpoints.** Ships both `checkpoints/piano-romantic` and `checkpoints/trumpet-aubier` (20 MB `model.safetensors` each), ready to load directly on CPU without raw copyrighted audio.
+* 🎧 **Controlled A/B listening tests.** Enforces identical deterministic rules (syncopated `CC64` pedaling, sample bank, and mastering chain) between baseline and Timestral outputs so audible differences reflect the model alone.
+* 🎛️ **Interactive browser studio.** Switch live between Satie Gymnopédie No. 1, Bach BWV 846, polyphonic piano, Charlier Study No. 2, and every Timestral variant with synced velocity and `CC11` visualization.
+* 🔬 **Honest research notes.** Documents both what worked (rolling window anchoring, meter aware covariates, top voice tracking) and what did not (aggressive beat level quantile amplification sounded jittery and random on Satie).
 
-Listen and watch the Satie comparison:
+## 🎹 Satie Gymnopédie No. 1 showcase
 
-* Video: [satie_gymnopedie1_comparison.mp4](demo/video/satie_gymnopedie1_comparison.mp4) (3 variant comparison, bars 3 to 9)
-* Audio previews: [satie_without_timestral.mp3](demo/audio/satie_without_timestral.mp3), [satie_finetuned_romantic.mp3](demo/audio/satie_finetuned_romantic.mp3), [satie_finetuned_expressive.mp3](demo/audio/satie_finetuned_expressive.mp3)
-* MIDIs: `demo/midi/satie_gym1_*.mid`
+Full 16 bar comparison (3/4 meter, 74 BPM, 83 notes, rendered with Yamaha C5 Salamander Grand Piano and identical syncopated `CC64` pedaling across both variants):
 
-Run the interactive A/B Studio locally:
+| Metric (16 bars) | Without Timestral | Fine Tuned Romantic |
+| --- | --- | --- |
+| Velocity range (unique) | 38 to 66 (9) | 34 to 74 (28) |
+| Velocity spread (std) | `10.90` | `13.15` |
+| Melody vs accompaniment | `+4.5` | `+6.6` |
+| Onset timing shift (max abs) | `0.0ms` | `25.3ms` |
+| Total duration | `38.92s` | `39.02s` |
+| CC64 sustain pedal | 32 events (identical) | 32 events (identical) |
+| CC11 expression events | 132 | 144 |
+
+Listening highlights:
+
+* Gentle waltz pulse across bars 3 and 4 (`35` then `40`, `34` then `40`) instead of a flat velocity of `38`.
+* Natural agogic breath right before the bar 5 melody entrance (`F#5`), shifting smoothly from `-25.3ms` to `+11.9ms`.
+* Smooth melodic arch across bars 5 to 9 (`61, 64, 70, 69, 69, 66, 62, 59, 51, 41`) with zero jarring accents.
+
+Watch, listen, and inspect the Satie assets:
+
+* **Comparison video**: [demo/video/satie_gymnopedie1_comparison.mp4](demo/video/satie_gymnopedie1_comparison.mp4) (2 variant side by side, bars 3 to 9)
+* **Audio previews**: [demo/audio/satie_without_timestral.mp3](demo/audio/satie_without_timestral.mp3) · [demo/audio/satie_finetuned_romantic.mp3](demo/audio/satie_finetuned_romantic.mp3)
+* **Score & MIDIs**: [examples/satie_gymnopedie_1.json](examples/satie_gymnopedie_1.json) · `demo/midi/satie_gym1_*.mid`
+
+## 🚀 Get started
+
+```bash
+git clone https://github.com/GabrielRw/timestral-musicality.git
+cd timestral-musicality
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+<details>
+<summary><b>Launch the interactive A/B Studio</b></summary>
 
 ```bash
 python3 scripts/demo_server.py
 ```
 
-Then open `http://127.0.0.1:8765/demo.html` to switch live between Satie, Bach, polyphonic piano, Charlier Study No. 2, and every Timestral variant.
+Open `http://127.0.0.1:8765/demo.html` to switch live between Satie Gymnopédie No. 1, Bach Prelude in C (BWV 846), polyphonic piano, Charlier Study No. 2, and expressive trumpet across every variant. If local Salamander piano samples are absent, the studio falls back automatically to built in WebAudio synthesis.
+</details>
 
-### Piano Fine Tuning (`checkpoints/piano-romantic`)
+<details>
+<summary><b>Inspect evaluation metrics without raw audio</b></summary>
+
+```bash
+python3 -c "import json; print(json.dumps(json.load(open('results/trumpet_timestral_eval.json'))['rolling_bars1_16'], indent=2))"
+```
+</details>
+
+<details>
+<summary><b>Re export demos and render Salamander comparison videos</b></summary>
+
+```bash
+export SHEET2MIDI_DIR=/path/to/sheet2midi
+export TROMPETBOX_DIR=/path/to/TrompetBox
+export SALAMANDER_DIR=/path/to/salamander
+export REFERENCE_TRUMPET_AUDIO=/path/to/reference.mp3
+
+python3 scripts/export_trumpet_demo.py
+python3 scripts/render_satie_comparison_video.py
+```
+</details>
+
+## 🧠 How it works
+
+```mermaid
+flowchart LR
+  A["ScoreIR<br/>(MusicXML / JSON)"] --> B["Top voice covariates<br/>(14 cont + 4 cat)"]
+  B --> C["Rolling Timestral 5M<br/>(anchored windows)"]
+  C --> D["5 expressive channels<br/>(rubato, timing, vel, art, CC11)"]
+  D --> E["SMF Type 1 MIDI<br/>(identical CC64 pedal)"]
+  E --> F["A/B Studio & video<br/>(Salamander / WebAudio)"]
+```
+
+| Path | Responsibility |
+| --- | --- |
+| `src/timestral_musicality/` | Core inference (`timestral_curves.py`), dataset alignment (`dataset.py`), piano fine tuning (`finetune_piano.py`), and trumpet adaptation (`finetune_trumpet.py`) |
+| `checkpoints/piano-romantic/` | Fine tuned `Timestral-5M` checkpoint trained on classical and romantic piano windows (`model.safetensors`, config, training report) |
+| `checkpoints/trumpet-aubier/` | Selectively frozen trumpet checkpoint adapted from `piano-romantic` on Charlier Study No. 2 (`model.safetensors`, config, training report) |
+| `examples/` | Score fixtures for Satie Gymnopédie No. 1, Bach BWV 846, polyphonic piano, and expressive trumpet |
+| `data/trumpet_charlier2/` | Derived JSONL feature windows and normalization stats (`train.jsonl`, `val.jsonl`, `stats.json`), no raw copyrighted audio |
+| `results/` | Evaluation JSONs (`trumpet_timestral_eval.json`, `demo_data.json`, `trumpet_demo_data.json`) |
+| `scripts/` | Benchmarking, demo export (`export_trumpet_demo.py`), video rendering (`render_satie_comparison_video.py`, `render_piano_comparison_video.py`), and local server (`demo_server.py`) |
+| `demo/` | Interactive studio (`trumpet_synth_demo.html`), legacy `timestral_ab_demo.html`, MIDI comparisons (`demo/midi/`), MP3 previews (`demo/audio/`), and comparison videos (`demo/video/`) |
+| `docs/` | Research notes (`RESEARCH_NOTES.md`) and README visual assets (`docs/assets/`) |
+
+## 📊 Checkpoints & benchmarks
+
+### Piano fine tuning (`checkpoints/piano-romantic`)
 
 | Metric | Value |
 | --- | --- |
@@ -70,7 +152,7 @@ Then open `http://127.0.0.1:8765/demo.html` to switch live between Satie, Bach, 
 | Initial validation loss | `0.06462` |
 | Best validation loss | `0.04753` (26.4% reduction) |
 
-### Trumpet Fine Tuning (`checkpoints/trumpet-aubier`)
+### Trumpet fine tuning (`checkpoints/trumpet-aubier`)
 
 Adapted from `checkpoints/piano-romantic` with selective freezing (`1,936,512` trainable of `5,208,960` total parameters) on Charlier Study No. 2 bars 17 through 75 (`148` train windows, `6` validation windows), evaluated on unseen bars 1 through 16:
 
@@ -82,30 +164,14 @@ Adapted from `checkpoints/piano-romantic` with selective freezing (`1,936,512` t
 | `articulation_ratio` | `0.07787` / `-0.1784` | `0.07601` / `-0.1452` | `0.07603` / `-0.1470` |
 | `cc11_envelope_residual` | `1.01951` / `0.0448` | `1.01754` / `0.2570` | `1.01626` / `0.2547` |
 
-Both fine tuned checkpoints substantially improve phrase expression (`cc11_envelope_residual`) and dynamic (`velocity_residual`) correlation over zero shot `Timestral-5M` on unseen bars 1 through 16, and the trumpet checkpoint achieves the lowest rolling MAE on `velocity_residual` and `cc11_envelope_residual`. See `results/trumpet_timestral_eval.json` for full per channel metrics.
+Both fine tuned checkpoints substantially improve phrase expression (`cc11_envelope_residual`) and dynamic (`velocity_residual`) correlation over zero shot `Timestral-5M` on unseen bars 1 through 16, and the trumpet checkpoint achieves the lowest rolling MAE on `velocity_residual` and `cc11_envelope_residual`. See [results/trumpet_timestral_eval.json](results/trumpet_timestral_eval.json) for full per channel metrics.
 
-## Quickstart
+## 🔬 Research notes
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
-```
+See [docs/RESEARCH_NOTES.md](docs/RESEARCH_NOTES.md) for detailed findings, evaluation caveats, Satie listening takeaways, and proposed next experiments.
 
-To inspect existing evaluation metrics without downloading reference audio:
+---
 
-```bash
-python3 -c "import json; print(json.dumps(json.load(open('results/trumpet_timestral_eval.json'))['rolling_bars1_16'], indent=2))"
-```
-
-To run scripts that reference sibling projects (`sheet2midi`, `TrompetBox`) or local audio files, pass paths via environment variables:
-
-```bash
-export SHEET2MIDI_DIR=/path/to/sheet2midi
-export TROMPETBOX_DIR=/path/to/TrompetBox
-export REFERENCE_TRUMPET_AUDIO=/path/to/reference.mp3
-```
-
-## License
-
-MIT (see `LICENSE`).
+<p align="center">
+  Built alongside <a href="https://github.com/GabrielRw/sheet2midi">sheet2midi</a> and <a href="https://trumpetrank.com">TrumpetRank</a>, open sourced under the <a href="LICENSE">MIT License</a>.
+</p>

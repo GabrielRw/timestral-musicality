@@ -1,4 +1,4 @@
-"""Render a 3 variant 1280x720 30fps Satie Gymnopedie No. 1 piano comparison video with Salamander audio."""
+"""Render a 2 variant 1280x720 30fps Satie Gymnopedie No. 1 piano comparison video with Salamander audio."""
 
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ WAV_PATH = Path("/tmp/satie_comparison_audio.wav")
 AUDIO_DIR = DEMO_DIR / "audio"
 MP3_BASE_PATH = AUDIO_DIR / "satie_without_timestral.mp3"
 MP3_ROM_PATH = AUDIO_DIR / "satie_finetuned_romantic.mp3"
-MP3_EXPR_PATH = AUDIO_DIR / "satie_finetuned_expressive.mp3"
 MP4_PATH = ARTIFACT_DIR / "satie_gymnopedie1_comparison.mp4"
 
 W, H = 1280, 720
@@ -59,7 +58,7 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "1. Without Timestral",
         "label": "Without Timestral (Rule Based Baseline)",
         "accent": (148, 163, 184),
-        "pedal_desc": "Syncopated lag CC64 pedal (identical on all)",
+        "pedal_desc": "Syncopated lag CC64 pedal (identical on both)",
         "mp3_path": MP3_BASE_PATH,
     },
     {
@@ -67,16 +66,8 @@ VARIANTS: list[dict[str, Any]] = [
         "pill": "2. Fine Tuned Romantic",
         "label": "Fine Tuned Timestral 5M (Romantic)",
         "accent": (167, 139, 250),
-        "pedal_desc": "Syncopated lag CC64 pedal (identical on all)",
+        "pedal_desc": "Top voice tracking + syncopated CC64 pedal (identical)",
         "mp3_path": MP3_ROM_PATH,
-    },
-    {
-        "key": "finetuned_expressive",
-        "pill": "3. Fine Tuned Expressive",
-        "label": "Fine Tuned Timestral 5M (Expressive)",
-        "accent": (245, 158, 11),
-        "pedal_desc": "Quantile expansion + top voice voicing (CC64 identical)",
-        "mp3_path": MP3_EXPR_PATH,
     },
 ]
 
@@ -291,13 +282,13 @@ def draw_intro(fonts: dict[str, ImageFont.FreeTypeFont]) -> Image.Image:
     draw.text((W // 2, 238), "Satie: Gymnopedie No. 1", font=fonts["h1"], fill=TEXT_FG, anchor="mm")
     draw.text(
         (W // 2, 306),
-        "Piano Comparison (3/4, 74 BPM): Baseline vs Romantic vs Expressive",
+        "Piano Comparison (3/4, 74 BPM): Without Timestral vs Fine Tuned Romantic",
         font=fonts["sub"],
         fill=(186, 198, 218),
         anchor="mm",
     )
     pill_w = 268
-    pill_gap = 24
+    pill_gap = 28
     total_w = len(VARIANTS) * pill_w + (len(VARIANTS) - 1) * pill_gap
     px = (W - total_w) // 2
     for meta in VARIANTS:
@@ -314,7 +305,7 @@ def draw_intro(fonts: dict[str, ImageFont.FreeTypeFont]) -> Image.Image:
     )
     draw.text(
         (W // 2, 540),
-        "Timestral 5M  |  Testing quantile expansion, top voice tracking, and zero mean rubato",
+        "Timestral 5M  |  Polyphonic top voice tracking on slow cantabile waltz texture",
         font=fonts["mono"],
         fill=(110, 128, 152),
         anchor="mm",
@@ -345,38 +336,37 @@ def draw_outro(fonts: dict[str, ImageFont.FreeTypeFont], full_stats: dict[str, d
         anchor="mm",
     )
 
-    headers = ["Metric (16 bars)", "Without Timestral", "Fine Tuned Romantic", "Fine Tuned Expressive"]
-    cols_x = [88, 466, 718, 972]
+    headers = ["Metric (16 bars)", "Without Timestral", "Fine Tuned Romantic"]
+    cols_x = [108, 575, 905]
     y_hdr = 192
-    draw.rectangle([72, y_hdr - 18, W - 72, y_hdr + 26], fill=(30, 36, 48))
+    draw.rectangle([76, y_hdr - 18, W - 76, y_hdr + 26], fill=(30, 36, 48))
     colors = [TEXT_MUTED] + [m["accent"] for m in VARIANTS]
     for cx, title, col in zip(cols_x, headers, colors):
         draw.text((cx, y_hdr + 4), title, font=fonts["pill"], fill=col, anchor="lm")
 
     b_s = full_stats["baseline"]
     r_s = full_stats["finetuned_romantic"]
-    e_s = full_stats["finetuned_expressive"]
     rows = [
-        ("Velocity range (unique)", f"{b_s['vel_min']}..{b_s['vel_max']} ({b_s['uniq_vel']})", f"{r_s['vel_min']}..{r_s['vel_max']} ({r_s['uniq_vel']})", f"{e_s['vel_min']}..{e_s['vel_max']} ({e_s['uniq_vel']})"),
-        ("Velocity spread (std)", f"{b_s['vel_std']:.2f}", f"{r_s['vel_std']:.2f}", f"{e_s['vel_std']:.2f}"),
-        ("Melody vs Accompaniment", f"{b_s['hi_lo']:+.1f}", f"{r_s['hi_lo']:+.1f}", f"{e_s['hi_lo']:+.1f}"),
-        ("Tempo breathing (BPM)", f"{b_s['bpm_min']:.1f}..{b_s['bpm_max']:.1f}", f"{r_s['bpm_min']:.1f}..{r_s['bpm_max']:.1f}", f"{e_s['bpm_min']:.1f}..{e_s['bpm_max']:.1f}"),
-        ("Total duration (sec)", f"{b_s['duration']:.2f}s", f"{r_s['duration']:.2f}s", f"{e_s['duration']:.2f}s"),
-        ("CC64 sustain pedal", "Identical (32 ev)", "Identical (32 ev)", "Identical (32 ev)"),
-        ("CC11 expression events", str(b_s["cc11_count"]), str(r_s["cc11_count"]), str(e_s["cc11_count"])),
+        ("Velocity range (unique)", f"{b_s['vel_min']} to {b_s['vel_max']} ({b_s['uniq_vel']})", f"{r_s['vel_min']} to {r_s['vel_max']} ({r_s['uniq_vel']})"),
+        ("Velocity spread (std)", f"{b_s['vel_std']:.2f}", f"{r_s['vel_std']:.2f}"),
+        ("Melody vs Accompaniment", f"{b_s['hi_lo']:+.1f}", f"{r_s['hi_lo']:+.1f}"),
+        ("Onset timing shift (max abs)", f"{max(abs(b_s['dt_min']), abs(b_s['dt_max'])):.1f}ms", f"{max(abs(r_s['dt_min']), abs(r_s['dt_max'])):.1f}ms"),
+        ("Total duration (sec)", f"{b_s['duration']:.2f}s", f"{r_s['duration']:.2f}s"),
+        ("CC64 sustain pedal", "Identical (32 ev)", "Identical (32 ev)"),
+        ("CC11 expression events", str(b_s["cc11_count"]), str(r_s["cc11_count"])),
     ]
     for idx, row in enumerate(rows):
         ry = 252 + idx * 52
         if idx % 2 == 1:
-            draw.rectangle([72, ry - 18, W - 72, ry + 26], fill=(20, 24, 32))
+            draw.rectangle([76, ry - 18, W - 76, ry + 26], fill=(20, 24, 32))
         for c_i, (cx, val) in enumerate(zip(cols_x, row)):
             fnt = fonts["pill"] if c_i == 0 else fonts["mono"]
-            col = TEXT_FG if c_i == 0 else (colors[c_i] if c_i == 3 else (218, 226, 238))
+            col = TEXT_FG if c_i == 0 else (colors[c_i] if c_i == 2 else (218, 226, 238))
             draw.text((cx, ry + 4), val, font=fnt, fill=col, anchor="lm")
 
     draw.text(
         (W // 2, 638),
-        "Strictly controlled A/B comparison: identical CC64 pedaling across all three variants",
+        "Strictly controlled A/B comparison: identical CC64 pedaling, only Timestral predictions differ",
         font=fonts["mono_sm"],
         fill=TEXT_MUTED,
         anchor="mm",
