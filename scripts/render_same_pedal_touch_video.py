@@ -168,10 +168,10 @@ def _outro_frame(logo: Image.Image | None) -> Image.Image:
     bb = draw.textbbox((0, 0), head, font=F_TITLE)
     draw.text(((W - (bb[2] - bb[0])) // 2, 212), head, font=F_TITLE, fill=TEXT_FG)
     cards = [
-        ("Bach BWV 846 (Baroque vs Romantic)", "Velocity diff 2.94 (max 8)  |  Duration diff 41.4 ms  |  3.1x jump over V3", COOL),
-        ("Satie Gymnopedie No. 1 (Baroque vs Imp.)", "Voicing gap +3.91 vs +0.58 blended wash  |  Duration diff 224.2 ms", GOLD),
-        ("Schumann Traumerei (Yarden vs Huang)", "86.3 ms finger legato contrast (29x V3!)  |  Velocity diff 5x V3  |  0.00 ms spread", ORANGE),
-        ("16th Note Touch Specialists Included", "5 new checkpoints trained directly from Timestral 5M with touch_prior.json", AMBER),
+        ("Bach BWV 846 (Baroque vs Romantic)", "p90 IOI shift 7.4 ms vs 27.9 ms (3.8x)  |  vel diff 3.12 (max 10)", COOL),
+        ("Satie Gymnopedie No. 1 (Baroque vs Imp.)", "Voicing gap +3.18 vs blended -0.76  |  p90 IOI 29.0 vs 83.4 ms", GOLD),
+        ("Schumann Traumerei (Baroque vs Yarden)", "p90 IOI 23.9 vs 73.3 ms (3.1x)  |  vel diff 3.22 (max 11)  |  0.00 ms spread", ORANGE),
+        ("Yarden vs Huang (Single Pianists)", "85.9 ms finger legato contrast  |  vel diff 2.39 (14x V3)  |  0 inversions", AMBER),
     ]
     y = 286
     for t, l, col in cards:
@@ -250,25 +250,42 @@ def _make_clip_bg(seg: dict[str, Any], entry: dict[str, Any], logo_sm: Image.Ima
         col = tuple(int(c * bright * 0.72 + 24 * (1 - bright)) for c in accent)
         draw.rounded_rectangle([x0, cy - note_h // 2, x1, cy + note_h // 2], radius=3, fill=col)
 
-    # Keystroke Velocity Stem Chart (shows EVERY individual finger attack!)
-    vy0, vy1 = 486, 662
+    # Keystroke Velocity Stem Chart + Live Agogic Delay Curve
+    vy0, vy1 = 482, 578
     draw.rounded_rectangle([rx0, vy0, rx1, vy1], radius=10, fill=CARD_ALT, outline=BORDER, width=1)
-    draw.text((rx0 + 14, vy0 + 8), "KEYSTROKE VELOCITY PER NOTE (STRIKE ENERGY)", font=F_TINY_B, fill=TEXT_MUTED)
-    for v_ref in (40, 64, 88):
-        gy = vy1 - 14 - int(((v_ref - 20) / 80.0) * (vy1 - vy0 - 44))
-        draw.line([(rx0 + 10, gy), (rx1 - 10, gy)], fill=GRID_LINE, width=1)
+    draw.text((rx0 + 14, vy0 + 6), "KEYSTROKE VELOCITY PER NOTE (STRIKE ENERGY)", font=F_TINY_B, fill=TEXT_MUTED)
     for n in notes:
         t0, vel = float(n[0]), int(n[3])
         px = rx0 + 10 + int((t0 / clip_sec) * (rx1 - rx0 - 20))
         frac = max(0.05, min(1.0, (vel - 20) / 80.0))
-        py = vy1 - 14 - int(frac * (vy1 - vy0 - 44))
-        dim_c = tuple(int(c * 0.48 + 20 * 0.52) for c in accent)
-        draw.line([(px, vy1 - 14), (px, py)], fill=dim_c, width=3)
+        py = vy1 - 10 - int(frac * (vy1 - vy0 - 30))
+        dim_c = tuple(int(c * 0.45 + 20 * 0.55) for c in accent)
+        draw.line([(px, vy1 - 10), (px, py)], fill=dim_c, width=3)
+
+    dy0, dy1 = 590, 668
+    draw.rounded_rectangle([rx0, dy0, rx1, dy1], radius=10, fill=CARD_ALT, outline=BORDER, width=1)
+    draw.text((rx0 + 14, dy0 + 6), "MUSICAL AGOGIC NOTE DELAY (+ms SHIFT VS STRAIGHT GRID)", font=F_TINY_B, fill=TEXT_MUTED)
+    mid_dy = dy1 - 12
+    pts_d = []
+    for n in notes:
+        t0 = float(n[0])
+        dms = float(n[4]) if len(n) > 4 else 0.0
+        px = rx0 + 10 + int((t0 / clip_sec) * (rx1 - rx0 - 20))
+        val = max(0.0, min(1.0, abs(dms) / 360.0))
+        py = mid_dy - int(val * (dy1 - dy0 - 30))
+        if not pts_d or px > pts_d[-1][0]:
+            pts_d.append((px, py))
+    if len(pts_d) >= 2:
+        poly = [(pts_d[0][0], mid_dy)] + pts_d + [(pts_d[-1][0], mid_dy)]
+        dim_d = tuple(int(c * 0.25 + 20 * 0.75) for c in TEAL)
+        draw.polygon(poly, fill=dim_d)
+        draw.line(pts_d, fill=tuple(int(c * 0.65) for c in TEAL), width=2)
 
     _footer(draw, seg["right_footer"])
     geo = {
         "rx0": rx0, "ry0": ry0, "rx1": rx1, "ry1": ry1,
-        "vy0": vy0, "vy1": vy1, "p_lo": p_lo, "p_span": p_span,
+        "vy0": vy0, "vy1": vy1, "dy0": dy0, "dy1": dy1,
+        "p_lo": p_lo, "p_span": p_span,
         "note_h": note_h, "notes": notes, "clip_sec": clip_sec, "accent": accent,
     }
     return im, geo
@@ -279,17 +296,27 @@ def _draw_overlay(base: Image.Image, geo: dict[str, Any], t: float) -> Image.Ima
     draw = ImageDraw.Draw(im)
     rx0, ry0, rx1, ry1 = geo["rx0"], geo["ry0"], geo["rx1"], geo["ry1"]
     vy0, vy1 = geo["vy0"], geo["vy1"]
+    dy0, dy1 = geo["dy0"], geo["dy1"]
     clip_sec, accent = geo["clip_sec"], geo["accent"]
     p_lo, p_span, note_h = geo["p_lo"], geo["p_span"], geo["note_h"]
 
     max_active_vel = 0
+    cur_delay_ms = 0.0
+    mid_dy = dy1 - 12
+    d_pts = []
     for n in geo["notes"]:
         t0, t1, pitch, vel = float(n[0]), float(n[1]), int(n[2]), int(n[3])
+        dms = float(n[4]) if len(n) > 4 else 0.0
         if t0 <= t:
             px = rx0 + 10 + int((t0 / clip_sec) * (rx1 - rx0 - 20))
             frac = max(0.05, min(1.0, (vel - 20) / 80.0))
-            py = vy1 - 14 - int(frac * (vy1 - vy0 - 44))
-            draw.line([(px, vy1 - 14), (px, py)], fill=accent, width=3)
+            py = vy1 - 10 - int(frac * (vy1 - vy0 - 30))
+            draw.line([(px, vy1 - 10), (px, py)], fill=accent, width=3)
+            val = max(0.0, min(1.0, abs(dms) / 360.0))
+            py_d = mid_dy - int(val * (dy1 - dy0 - 30))
+            if not d_pts or px > d_pts[-1][0]:
+                d_pts.append((px, py_d))
+            cur_delay_ms = dms
         if t0 <= t <= t1:
             max_active_vel = max(max_active_vel, vel)
             x0 = rx0 + 6 + int((t0 / clip_sec) * (rx1 - rx0 - 12))
@@ -297,12 +324,16 @@ def _draw_overlay(base: Image.Image, geo: dict[str, Any], t: float) -> Image.Ima
             cy = ry1 - 12 - int(((pitch - p_lo) / p_span) * (ry1 - ry0 - 24))
             draw.rounded_rectangle([x0 - 1, cy - note_h // 2 - 1, x1 + 1, cy + note_h // 2 + 1], radius=3, fill=TEXT_FG, outline=accent, width=1)
 
+    if len(d_pts) >= 2:
+        draw.line(d_pts, fill=TEAL, width=3)
     pr_x = rx0 + 6 + int((t / clip_sec) * (rx1 - rx0 - 12))
     vx = rx0 + 10 + int((t / clip_sec) * (rx1 - rx0 - 20))
     draw.line([(pr_x, ry0 + 2), (pr_x, ry1 - 2)], fill=TEXT_FG, width=2)
-    draw.line([(vx, vy0 + 28), (vx, vy1 - 10)], fill=TEXT_FG, width=2)
+    draw.line([(vx, vy0 + 24), (vx, vy1 - 8)], fill=TEXT_FG, width=2)
+    draw.line([(vx, dy0 + 24), (vx, dy1 - 8)], fill=TEXT_FG, width=2)
     if max_active_vel > 0:
-        draw.text((rx1 - 140, vy0 + 8), f"STRIKE: {max_active_vel:3d} / 127", font=F_MONO, fill=accent)
+        draw.text((rx1 - 140, vy0 + 6), f"STRIKE: {max_active_vel:3d} / 127", font=F_SMALL_B, fill=accent)
+    draw.text((rx1 - 140, dy0 + 6), f"SHIFT: {cur_delay_ms:+5.0f} ms", font=F_SMALL_B, fill=TEAL)
     return im
 
 
@@ -314,14 +345,14 @@ def main() -> None:
     segments: list[dict[str, Any]] = [
         {"kind": "intro", "dur": 3.0},
         {"kind": "trans", "dur": 1.1, "tag": "PART 1  |  SAME PEDAL", "title": "Bach Prelude in C (BWV 846)", "subtitle": "Baroque Touch vs Romantic Touch (38 identical CC64 events)", "accent": COOL},
-        {"kind": "clip", "tag": "bach_touch_baroque_samepedal", "clip_sec": 15.0, "piece_title": "Bach Prelude in C (BWV 846)", "badge": "Baroque Touch", "ckpt_label": "piano-touch-baroque", "voicing_txt": "Solo line", "desc": "Crisp even 16th note strikes, tight dynamic range, steady pulse", "right_footer": "Part 1 of 3: Same Pedal Proof", "accent": COOL},
-        {"kind": "clip", "tag": "bach_touch_romantic_samepedal", "clip_sec": 15.0, "piece_title": "Bach Prelude in C (BWV 846)", "badge": "Romantic Touch", "ckpt_label": "piano-touch-romantic", "voicing_txt": "Solo line", "desc": "Wider velocity swells (max +8 jump over Baroque), singing rubato", "right_footer": "Part 1 of 3: Same Pedal Proof", "accent": ORANGE},
+        {"kind": "clip", "tag": "bach_touch_baroque_samepedal", "clip_sec": 15.0, "piece_title": "Bach Prelude in C (BWV 846)", "badge": "Baroque Touch", "ckpt_label": "piano-touch-baroque", "voicing_txt": "Solo line", "desc": "Crisp poised 16th note strikes, steady pulse (p90 IOI shift 7.4 ms)", "right_footer": "Part 1 of 3: Same Pedal Proof", "accent": COOL},
+        {"kind": "clip", "tag": "bach_touch_romantic_samepedal", "clip_sec": 15.0, "piece_title": "Bach Prelude in C (BWV 846)", "badge": "Romantic Touch", "ckpt_label": "piano-touch-romantic", "voicing_txt": "Solo line", "desc": "Expressive agogic breathing (p90 IOI 27.9 ms, 3.8x) and dynamic swells", "right_footer": "Part 1 of 3: Same Pedal Proof", "accent": ORANGE},
         {"kind": "trans", "dur": 1.1, "tag": "PART 2  |  SAME PEDAL", "title": "Schumann Traumerei (Op. 15 No. 7)", "subtitle": "Single Pianist Yarden vs Huang (102 identical CC64 events)", "accent": ORANGE},
-        {"kind": "clip", "tag": "traumerei_touch_yarden_samepedal", "clip_sec": 18.0, "piece_title": "Schumann Traumerei (Op. 15 No. 7)", "badge": "Single Pianist: Yarden", "ckpt_label": "piano-touch-yarden", "voicing_txt": "+12.1 mel vs acc", "desc": "Lush finger legato (+86 ms longer key hold than Huang), floating meter", "right_footer": "Part 2 of 3: Single Pianist", "accent": CORAL},
-        {"kind": "clip", "tag": "traumerei_touch_huang_samepedal", "clip_sec": 18.0, "piece_title": "Schumann Traumerei (Op. 15 No. 7)", "badge": "Single Pianist: Huang", "ckpt_label": "piano-touch-huang", "voicing_txt": "+12.0 mel vs acc", "desc": "Crisper virtuoso finger release (981 ms avg), forward rhythmic drive", "right_footer": "Part 2 of 3: Single Pianist", "accent": RED},
+        {"kind": "clip", "tag": "traumerei_touch_yarden_samepedal", "clip_sec": 18.0, "piece_title": "Schumann Traumerei (Op. 15 No. 7)", "badge": "Single Pianist: Yarden", "ckpt_label": "piano-touch-yarden", "voicing_txt": "+12.1 mel vs acc", "desc": "Singing agogic breath on leaps (p90 IOI 73.3 ms), lush finger legato (+86 ms)", "right_footer": "Part 2 of 3: Single Pianist", "accent": CORAL},
+        {"kind": "clip", "tag": "traumerei_touch_huang_samepedal", "clip_sec": 18.0, "piece_title": "Schumann Traumerei (Op. 15 No. 7)", "badge": "Single Pianist: Huang", "ckpt_label": "piano-touch-huang", "voicing_txt": "+12.0 mel vs acc", "desc": "Crisper virtuoso release (978 ms avg), tighter forward lean (p90 IOI 54.8 ms)", "right_footer": "Part 2 of 3: Single Pianist", "accent": RED},
         {"kind": "trans", "dur": 1.1, "tag": "PART 3  |  SAME PEDAL", "title": "Satie Gymnopedie No. 1", "subtitle": "Baroque Touch vs Impressionist Touch (32 identical CC64 events)", "accent": GOLD},
-        {"kind": "clip", "tag": "satie_touch_baroque_samepedal", "clip_sec": 16.0, "piece_title": "Satie Gymnopedie No. 1", "badge": "Baroque Touch", "ckpt_label": "piano-touch-baroque", "voicing_txt": "+3.91 mel vs acc", "desc": "Bright separated soprano above chords, even sustained finger hold", "right_footer": "Part 3 of 3: Impressionist", "accent": COOL},
-        {"kind": "clip", "tag": "satie_touch_impressionist_samepedal", "clip_sec": 16.0, "piece_title": "Satie Gymnopedie No. 1", "badge": "Impressionist Touch", "ckpt_label": "piano-touch-impressionist", "voicing_txt": "+0.58 blended", "desc": "Watercolor Debussy/Ravel blend where chords melt into the melody", "right_footer": "Part 3 of 3: Impressionist", "accent": GOLD},
+        {"kind": "clip", "tag": "satie_touch_baroque_samepedal", "clip_sec": 16.0, "piece_title": "Satie Gymnopedie No. 1", "badge": "Baroque Touch", "ckpt_label": "piano-touch-baroque", "voicing_txt": "+3.18 mel vs acc", "desc": "Bright separated soprano above chords, steady pulse (p90 IOI 29.0 ms)", "right_footer": "Part 3 of 3: Impressionist", "accent": COOL},
+        {"kind": "clip", "tag": "satie_touch_impressionist_samepedal", "clip_sec": 16.0, "piece_title": "Satie Gymnopedie No. 1", "badge": "Impressionist Touch", "ckpt_label": "piano-touch-impressionist", "voicing_txt": "-0.76 blended", "desc": "Watercolor Debussy/Ravel blend with dreamy agogic float (p90 IOI 83.4 ms)", "right_footer": "Part 3 of 3: Impressionist", "accent": GOLD},
         {"kind": "outro", "dur": 4.2},
     ]
 
