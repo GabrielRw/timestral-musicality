@@ -25,6 +25,7 @@ from timestral_musicality.v5 import (
     find_repeated_phrases,
     foot_features,
     harmony_features,
+    humanize_midi_v5,
     load_forest,
     realize_score_v5,
     rubato_of_composer,
@@ -164,3 +165,28 @@ def test_realize_score_v5_end_to_end_examples() -> None:
             if mel_v and acc_v:
                 sep = float(np.mean(mel_v) - np.mean(acc_v))
                 assert sep >= 15.0, f"Expected strong Traumerei voicing separation, got {sep:.2f}"
+
+
+def test_humanize_midi_v5_roundtrip() -> None:
+    src = ROOT / "demo" / "midi" / "satie_gym1_original_raw.mid"
+    if not src.exists():
+        return
+    bundle_dir = ROOT / "checkpoints" / "v5-forests"
+    bundle = V5ForestBundle.load(bundle_dir) if bundle_dir.exists() else V5ForestBundle()
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "satie_humanized.mid"
+        stats = humanize_midi_v5(
+            src,
+            out,
+            forest_bundle=bundle,
+            composer="Satie",
+            genre="impressionist",
+            bpm=74.0,
+        )
+        assert out.exists() and out.stat().st_size > 200
+        assert stats["notes"] >= 70
+        assert stats["pedal_dp_moves"] >= 4
+        if bundle.asynchrony is not None:
+            assert 0.0 < stats["async_max_ms"] <= 25.0
+        issues = verify_midi(parse_midi(out.read_bytes()))
+        assert issues == [], f"humanize_midi_v5 verify failed: {issues}"

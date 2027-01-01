@@ -1,6 +1,7 @@
 """V5 hybrid musicality floors adapted from microbians/humanizer (MIT License)."""
 
 from .forest import Forest, load_forest, save_forest
+from .midi_v5 import humanize_midi_v5, midi_to_score_table
 from .pedalling import compute_dp_pedal
 from .realize_v5 import V5ForestBundle, realize_score_v5
 from .score_features import (
@@ -35,7 +36,9 @@ __all__ = [
     "find_repeated_phrases",
     "foot_features",
     "harmony_features",
+    "humanize_midi_v5",
     "load_forest",
+    "midi_to_score_table",
     "over_neighbours",
     "realize_score_v5",
     "repetition_features",
