@@ -1,7 +1,7 @@
 {
-  "train_performances": 205,
+  "train_performances": 220,
   "val_performances": 9,
-  "train_pieces": 75,
+  "train_pieces": 95,
   "val_pieces": [
     "Bach/Prelude/bwv_846",
     "Chopin/Berceuse_op_57",
@@ -9,27 +9,36 @@
     "Ravel/Pavane",
     "Schubert/Piano_Sonatas/664-2"
   ],
-  "mean_match_rate_train": 0.827,
+  "mean_match_rate_train": 0.82,
   "mean_match_rate_val": 0.931,
   "metrics": {
     "voicing": {
-      "median_corr": 0.662,
-      "median_mae_vel": 6.3,
+      "median_corr": 0.653,
+      "median_mae_vel": 6.27,
       "flat_mae_vel": 8.04
     },
     "breath": {
-      "median_corr": 0.286
+      "median_corr": 0.354
+    },
+    "breath_loud": {
+      "median_corr": 0.303
+    },
+    "asynchrony": {
+      "median_corr": 0.377,
+      "median_mae_ms": 11.64,
+      "flat_mae_ms": 12.8,
+      "train_notes": 299256
     },
     "foot": {
       "median_chord_agreement": 0.967,
-      "mean_chord_agreement": 0.927,
+      "mean_chord_agreement": 0.862,
       "majority_baseline_acc": 0.971,
-      "train_down_rate": 0.671,
+      "train_down_rate": 0.642,
       "per_piece": {
-        "Bach/Prelude/bwv_846": 0.695,
+        "Bach/Prelude/bwv_846": 0.121,
         "Chopin/Berceuse_op_57": 0.978,
         "Rachmaninoff/Preludes_op_23/4": 0.985,
-        "Ravel/Pavane": 0.883,
+        "Ravel/Pavane": 0.877,
         "Schubert/Piano_Sonatas/664-2": 0.979
       }
     },
@@ -41,9 +50,11 @@
   },
   "sizes_kb": {
     "voicing.npz": 97.3,
-    "breath.npz": 66.9,
-    "foot.npz": 100.4,
-    "repeats.npz": 990.3
+    "breath.npz": 66.4,
+    "breath_loud.npz": 68.3,
+    "asynchrony.npz": 86.9,
+    "foot.npz": 100.5,
+    "repeats.npz": 897.6
   },
-  "total_size_kb": 1254.9
+  "total_size_kb": 1317.0
 }

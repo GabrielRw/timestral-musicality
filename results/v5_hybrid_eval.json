@@ -1,8 +1,8 @@
 {
   "forest_training_report": {
-    "train_performances": 205,
+    "train_performances": 220,
     "val_performances": 9,
-    "train_pieces": 75,
+    "train_pieces": 95,
     "val_pieces": [
       "Bach/Prelude/bwv_846",
       "Chopin/Berceuse_op_57",
@@ -10,27 +10,36 @@
       "Ravel/Pavane",
       "Schubert/Piano_Sonatas/664-2"
     ],
-    "mean_match_rate_train": 0.827,
+    "mean_match_rate_train": 0.82,
     "mean_match_rate_val": 0.931,
     "metrics": {
       "voicing": {
-        "median_corr": 0.662,
-        "median_mae_vel": 6.3,
+        "median_corr": 0.653,
+        "median_mae_vel": 6.27,
         "flat_mae_vel": 8.04
       },
       "breath": {
-        "median_corr": 0.286
+        "median_corr": 0.354
+      },
+      "breath_loud": {
+        "median_corr": 0.303
+      },
+      "asynchrony": {
+        "median_corr": 0.377,
+        "median_mae_ms": 11.64,
+        "flat_mae_ms": 12.8,
+        "train_notes": 299256
       },
       "foot": {
         "median_chord_agreement": 0.967,
-        "mean_chord_agreement": 0.927,
+        "mean_chord_agreement": 0.862,
         "majority_baseline_acc": 0.971,
-        "train_down_rate": 0.671,
+        "train_down_rate": 0.642,
         "per_piece": {
-          "Bach/Prelude/bwv_846": 0.695,
+          "Bach/Prelude/bwv_846": 0.121,
           "Chopin/Berceuse_op_57": 0.978,
           "Rachmaninoff/Preludes_op_23/4": 0.985,
-          "Ravel/Pavane": 0.883,
+          "Ravel/Pavane": 0.877,
           "Schubert/Piano_Sonatas/664-2": 0.979
         }
       },
@@ -42,11 +51,13 @@
     },
     "sizes_kb": {
       "voicing.npz": 97.3,
-      "breath.npz": 66.9,
-      "foot.npz": 100.4,
-      "repeats.npz": 990.3
+      "breath.npz": 66.4,
+      "breath_loud.npz": 68.3,
+      "asynchrony.npz": 86.9,
+      "foot.npz": 100.5,
+      "repeats.npz": 897.6
     },
-    "total_size_kb": 1254.9
+    "total_size_kb": 1317.0
   },
   "pieces": {
     "bach_bwv846": {
@@ -69,28 +80,35 @@
       "v5": {
         "label": "V5 Hybrid (Timestral + 4 Forests)",
         "notes": 304,
-        "duration_s": 60.04,
-        "vel_min": 35,
-        "vel_max": 92,
-        "vel_unique": 53,
-        "vel_std": 13.56,
+        "duration_s": 60.0,
+        "vel_min": 30,
+        "vel_max": 94,
+        "vel_unique": 61,
+        "vel_std": 13.92,
         "melody_minus_accomp": 0.0,
-        "bpm_min": 69.7,
-        "bpm_max": 86.6,
-        "cc64_events": 61,
+        "bpm_min": 66.0,
+        "bpm_max": 87.9,
+        "cc64_events": 62,
         "cc64_half_pedal_events": 0,
         "cc64_unique_levels": 2,
         "max_chord_spread_ms": 0.0,
         "v5_stats": {
           "voicing_applied": true,
           "breath_applied": true,
+          "breath_loud_applied": true,
+          "async_applied": false,
+          "async_median_ms": 0.0,
+          "async_max_ms": 0.0,
           "repeats_found": 1,
-          "pedal_dp_moves": 61,
+          "pedal_dp_moves": 62,
           "pedal_half_moves": 0,
-          "voicing_delta_std": 2.512,
+          "alignment_rate": 1.0,
+          "voicing_delta_std": 4.61,
           "repeats_varied": 1,
-          "breath_std_log2": 0.0439,
-          "pedal_wish_mean": 0.032
+          "breath_std_log2": 0.088,
+          "target_rubato_log2": 0.088,
+          "breath_loud_std_vel": 1.708,
+          "pedal_wish_mean": -0.249
         }
       }
     },
@@ -114,28 +132,35 @@
       "v5": {
         "label": "V5 Hybrid (Timestral + 4 Forests)",
         "notes": 83,
-        "duration_s": 39.77,
-        "vel_min": 19,
-        "vel_max": 80,
+        "duration_s": 39.55,
+        "vel_min": 22,
+        "vel_max": 84,
         "vel_unique": 44,
-        "vel_std": 14.48,
-        "melody_minus_accomp": 11.44,
-        "bpm_min": 63.5,
-        "bpm_max": 88.3,
-        "cc64_events": 37,
-        "cc64_half_pedal_events": 0,
-        "cc64_unique_levels": 2,
+        "vel_std": 17.36,
+        "melody_minus_accomp": 8.0,
+        "bpm_min": 59.3,
+        "bpm_max": 96.5,
+        "cc64_events": 41,
+        "cc64_half_pedal_events": 2,
+        "cc64_unique_levels": 3,
         "max_chord_spread_ms": 0.0,
         "v5_stats": {
           "voicing_applied": true,
           "breath_applied": true,
+          "breath_loud_applied": true,
+          "async_applied": true,
+          "async_median_ms": 17.28,
+          "async_max_ms": 24.0,
           "repeats_found": 2,
-          "pedal_dp_moves": 37,
-          "pedal_half_moves": 0,
-          "voicing_delta_std": 6.377,
+          "pedal_dp_moves": 41,
+          "pedal_half_moves": 2,
+          "alignment_rate": 1.0,
+          "voicing_delta_std": 10.934,
           "repeats_varied": 2,
-          "breath_std_log2": 0.0592,
-          "pedal_wish_mean": 0.735
+          "breath_std_log2": 0.132,
+          "target_rubato_log2": 0.132,
+          "breath_loud_std_vel": 2.142,
+          "pedal_wish_mean": 0.539
         }
       }
     },
@@ -159,28 +184,35 @@
       "v5": {
         "label": "V5 Hybrid (Timestral + 4 Forests)",
         "notes": 461,
-        "duration_s": 196.98,
-        "vel_min": 30,
-        "vel_max": 96,
-        "vel_unique": 65,
-        "vel_std": 13.88,
-        "melody_minus_accomp": 12.21,
-        "bpm_min": 20.0,
+        "duration_s": 197.32,
+        "vel_min": 27,
+        "vel_max": 99,
+        "vel_unique": 70,
+        "vel_std": 15.93,
+        "melody_minus_accomp": 3.48,
+        "bpm_min": 24.0,
         "bpm_max": 74.3,
-        "cc64_events": 211,
-        "cc64_half_pedal_events": 0,
-        "cc64_unique_levels": 2,
+        "cc64_events": 219,
+        "cc64_half_pedal_events": 8,
+        "cc64_unique_levels": 3,
         "max_chord_spread_ms": 0.0,
         "v5_stats": {
           "voicing_applied": true,
           "breath_applied": true,
+          "breath_loud_applied": true,
+          "async_applied": true,
+          "async_median_ms": 18.72,
+          "async_max_ms": 26.0,
           "repeats_found": 2,
-          "pedal_dp_moves": 211,
-          "pedal_half_moves": 0,
-          "voicing_delta_std": 6.906,
+          "pedal_dp_moves": 219,
+          "pedal_half_moves": 8,
+          "alignment_rate": 0.987,
+          "voicing_delta_std": 6.28,
           "repeats_varied": 3,
-          "breath_std_log2": 0.0306,
-          "pedal_wish_mean": 0.715
+          "breath_std_log2": 0.1243,
+          "target_rubato_log2": 0.187,
+          "breath_loud_std_vel": 2.467,
+          "pedal_wish_mean": 0.648
         }
       }
     }

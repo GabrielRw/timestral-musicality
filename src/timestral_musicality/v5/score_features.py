@@ -69,6 +69,33 @@ PEDAL_HABITS: dict[str, float] = {
     "scriabin": 0.98,
 }
 
+# Composer beat rubato spread priors (log2 beat duration std)
+COMPOSER_RUBATO: dict[str, float] = {
+    "bach": 0.16,
+    "haydn": 0.16,
+    "mozart": 0.12,
+    "beethoven": 0.20,
+    "schubert": 0.22,
+    "satie": 0.24,
+    "chopin": 0.27,
+    "brahms": 0.30,
+    "ravel": 0.30,
+    "liszt": 0.32,
+    "scriabin": 0.32,
+    "schumann": 0.34,
+    "debussy": 0.34,
+    "rachmaninoff": 0.35,
+}
+DEFAULT_RUBATO = 0.24
+
+# Maximum chord micro asynchrony spread by era/genre (ms)
+_SPREAD_CAP_BY_GENRE: dict[str, float] = {
+    "baroque": 6.0,
+    "classical": 14.0,
+    "impressionist": 24.0,
+    "romantic": 26.0,
+}
+
 # Voicing constants
 VOICING_AROUND = 1.0
 VOICING_WIDE = 2.0
@@ -100,6 +127,38 @@ def habit_of_composer(composer: str | None) -> float | None:
         if name in low:
             return share
     return None
+
+
+def rubato_of_composer(composer: str | None, genre: str | None = None) -> float:
+    """Return target beat rubato spread (log2 std) for a composer or era."""
+    low = (composer or "").lower()
+    for name, spread in COMPOSER_RUBATO.items():
+        if name in low:
+            return spread
+    g = (genre or "").lower()
+    if g == "baroque":
+        return 0.16
+    if g == "classical":
+        return 0.18
+    if g == "impressionist":
+        return 0.28
+    if g == "romantic":
+        return 0.30
+    return DEFAULT_RUBATO
+
+
+def chord_spread_cap_ms(composer: str | None, genre: str | None = None) -> float:
+    """Return upper bound (ms) for learned chord micro asynchrony spread."""
+    low = (composer or "").lower()
+    if any(k in low for k in ("bach", "scarlatti", "handel")):
+        return 6.0
+    if any(k in low for k in ("mozart", "haydn")):
+        return 14.0
+    if any(k in low for k in ("satie", "debussy", "ravel")):
+        return 24.0
+    if any(k in low for k in ("schumann", "chopin", "brahms", "liszt", "rachmaninoff", "schubert", "scriabin")):
+        return 26.0
+    return _SPREAD_CAP_BY_GENRE.get((genre or "").lower(), 20.0)
 
 
 def chord_index(onsets: np.ndarray, tol: float = 1e-3) -> tuple[np.ndarray, np.ndarray]:

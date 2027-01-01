@@ -22,10 +22,11 @@ LONGEST_SECONDS = 7.0
 REST_SECONDS = 0.25
 LONG_NOTE_RATIO = 1.9
 FORBIDDEN_COST = 50.0
-MUDDY_BLUR = 1.6
+MUDDY_BLUR = 0.55
 DOWN_VAL = 127
-HALF_VAL = 52
+HALF_VAL = 58
 UP_VAL = 0
+HALF_MIN_SEGMENT_SEC = 0.45
 PEDAL_LEVEL = -0.1
 DRY_STACCATO = 0.45
 TOUCH_MARGIN = 0.5
@@ -231,10 +232,12 @@ def compute_dp_pedal(
 
         held = masks[s_i]
         blur = 0.0
+        seg_dur = (float(struck[e_i]) if e_i < size else (now + 1.0)) - now
+        allow_half = (not light) and seg_dur >= HALF_MIN_SEGMENT_SEC
         for k in range(s_i + 1, e_i):
             blur += blur_fn(k, held)
             held |= masks[k]
-            if blur > MUDDY_BLUR:
+            if allow_half and blur > MUDDY_BLUR:
                 next_gap = float(struck[k + 1] - struck[k]) if (k + 1 < size) else 0.3
                 room = min(0.10, max(0.03, next_gap * 0.5))
                 half_t = max(moves[-1][0] + 0.01, float(struck[k]))

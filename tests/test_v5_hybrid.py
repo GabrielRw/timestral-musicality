@@ -19,6 +19,7 @@ from timestral_musicality.v5 import (
     V5ForestBundle,
     bar_phrase_phase,
     beat_feature_matrix,
+    chord_spread_cap_ms,
     compute_dp_pedal,
     extract_score_table,
     find_repeated_phrases,
@@ -26,6 +27,7 @@ from timestral_musicality.v5 import (
     harmony_features,
     load_forest,
     realize_score_v5,
+    rubato_of_composer,
     save_forest,
     voicing_features,
 )
@@ -102,11 +104,19 @@ def test_dp_pedal_half_pedaling_and_baroque_touch() -> None:
     assert moves_rom[0] == (0.0, 0)
     assert moves_rom[-1][1] == 0
     assert any(v == 127 for _, v in moves_rom)
+    assert any(10 <= v <= 90 for _, v in moves_rom), "Expected half pedal clear on chromatic blur"
 
     # Low wish (Baroque dry) should emit short light touches or minimal pedal
     moves_dry = compute_dp_pedal(table, struck, wish=np.full(n, -0.35), amount=1.0)
     assert moves_dry[-1][1] == 0
     assert len(moves_dry) >= 2
+
+
+def test_composer_rubato_and_spread_helpers() -> None:
+    assert rubato_of_composer("Bach") < rubato_of_composer("Schumann")
+    assert rubato_of_composer(None, genre="baroque") < rubato_of_composer(None, genre="romantic")
+    assert chord_spread_cap_ms("Bach") <= 8.0
+    assert 20.0 <= chord_spread_cap_ms("Schumann") <= 28.0
 
 
 def test_realize_score_v5_end_to_end_examples() -> None:
@@ -129,3 +139,28 @@ def test_realize_score_v5_end_to_end_examples() -> None:
             issues = verify_midi(parse_midi(b))
             assert issues == [], f"{composer} MIDI verify failed: {issues}"
         assert stats["pedal_dp_moves"] >= 2
+        if composer == "Schumann" and bundle.asynchrony is not None:
+            assert stats["async_applied"] is True
+            assert 0.0 < stats["async_max_ms"] <= 30.0
+        if composer == "Schumann" and bundle.voicing is not None:
+            notes = sorted(perf.tracks[0].notes, key=lambda n: (n.tick_on, n.pitch))
+            # Cluster notes within 35 ms ticks at default 64 BPM (~35 ticks)
+            mel_v: list[int] = []
+            acc_v: list[int] = []
+            grp: list[object] = []
+            last_t = -10**9
+            for n in notes:
+                if grp and n.tick_on - last_t > 40:
+                    if len(grp) >= 2:
+                        top = max(grp, key=lambda x: x.pitch)
+                        mel_v.append(top.velocity)
+                        acc_v.extend(x.velocity for x in grp if x is not top)
+                    grp = [n]
+                    last_t = n.tick_on
+                else:
+                    if not grp:
+                        last_t = n.tick_on
+                    grp.append(n)
+            if mel_v and acc_v:
+                sep = float(np.mean(mel_v) - np.mean(acc_v))
+                assert sep >= 15.0, f"Expected strong Traumerei voicing separation, got {sep:.2f}"

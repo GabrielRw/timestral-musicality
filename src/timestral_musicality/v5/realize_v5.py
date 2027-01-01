@@ -6,10 +6,12 @@ Adapted from microbians/humanizer (MIT License, https://github.com/microbians/hu
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from .forest import Forest, load_forest
 from .pedalling import compute_dp_pedal
@@ -17,10 +19,13 @@ from .score_features import (
     FIELD,
     beat_feature_matrix,
     chord_index,
+    chord_spread_cap_ms,
     extract_score_table,
     find_repeated_phrases,
     foot_features,
+    over_neighbours,
     repetition_features,
+    rubato_of_composer,
     voicing_contrast_scale,
     voicing_features,
 )
@@ -36,8 +41,10 @@ class V5ForestBundle:
 
     voicing: Forest | None = None
     breath: Forest | None = None
+    breath_loud: Forest | None = None
     foot: Forest | None = None
     repeats: Forest | None = None
+    asynchrony: Forest | None = None
 
     @classmethod
     def load(cls, directory: str | Path) -> V5ForestBundle:
@@ -50,8 +57,10 @@ class V5ForestBundle:
         return cls(
             voicing=_maybe("voicing.npz"),
             breath=_maybe("breath.npz"),
+            breath_loud=_maybe("breath_loud.npz"),
             foot=_maybe("foot.npz"),
             repeats=_maybe("repeats.npz"),
+            asynchrony=_maybe("asynchrony.npz"),
         )
 
 
@@ -177,9 +186,10 @@ def realize_score_v5(
     v5_breath_strength: float = 1.0,
     v5_repeat_strength: float = 1.0,
     v5_gravity_strength: float = 0.6,
+    v5_async_strength: float = 1.0,
     v5_pedal_amount: float = 1.0,
 ) -> tuple[Any, dict[str, Any]]:
-    """Realize a piano ScoreIR fusing Timestral-5M specialist touch with 4 V5 NumPy forest floors."""
+    """Realize a piano ScoreIR fusing Timestral-5M specialist touch with V5.1 NumPy forest floors."""
     from sheet2midi.realize.performance import RealizedCC, realize_score
 
     # 1. Base realization from Timestral-5M touch specialist (pedal suppressed; V5 DP owns CC64)
@@ -205,6 +215,10 @@ def realize_score_v5(
     stats: dict[str, Any] = {
         "voicing_applied": False,
         "breath_applied": False,
+        "breath_loud_applied": False,
+        "async_applied": False,
+        "async_median_ms": 0.0,
+        "async_max_ms": 0.0,
         "repeats_found": 0,
         "pedal_dp_moves": 0,
         "pedal_half_moves": 0,
@@ -212,22 +226,75 @@ def realize_score_v5(
     if len(table) == 0 or not track.notes:
         return perf, stats
 
-    # Match score table rows to realized notes by sorted (tick_on, pitch)
-    sorted_notes = sorted(track.notes, key=lambda n: (n.tick_on, n.pitch))
-    n_align = min(len(sorted_notes), len(table))
-    cur_vels = np.array([float(n.velocity) for n in sorted_notes[:n_align]], dtype=np.float64)
-    tbl = table[:n_align]
-    m_nums_sub = m_nums[:n_align]
-    q_per_m_sub = q_per_m[:n_align]
+    # Align every realized note accurately to its matching score table row by (pitch, tick_on)
+    # so unison voice deduplication or grace note expansion never shifts later notes
+    from bisect import bisect_right
 
-    # 2. Polyphonic voicing floor (voicing.npz + soft passage contrast scaling)
-    if forest_bundle.voicing is not None and v5_voicing_strength > 0.0:
+    sorted_notes = sorted(track.notes, key=lambda n: (n.tick_on, n.pitch))
+    tbl_ticks = np.rint(table[:, FIELD["onset"]].astype(np.float64) * ppq).astype(np.int64)
+    tbl_pitches = np.rint(table[:, FIELD["pitch"]].astype(np.float64)).astype(np.int64)
+    by_pitch_rows: dict[int, list[int]] = {}
+    for r_idx in range(len(table)):
+        by_pitch_rows.setdefault(int(tbl_pitches[r_idx]), []).append(r_idx)
+    by_pitch_ticks: dict[int, list[int]] = {
+        p: [int(tbl_ticks[r]) for r in idxs] for p, idxs in by_pitch_rows.items()
+    }
+    used_rows: set[int] = set()
+    matched_note_idx: list[int] = []
+    matched_row_idx: list[int] = []
+    tol_ticks = max(24, int(ppq * 0.45))
+
+    for n_idx, note in enumerate(sorted_notes):
+        rows = by_pitch_rows.get(int(note.pitch))
+        if not rows:
+            continue
+        tlist = by_pitch_ticks[int(note.pitch)]
+        pos = bisect_right(tlist, int(note.tick_on))
+        best_r = -1
+        best_dist = tol_ticks + 1
+        # Search small window around insertion point preferring unused rows, then longest duration
+        for cand_pos in range(max(0, pos - 3), min(len(rows), pos + 3)):
+            r_idx = rows[cand_pos]
+            dist = abs(int(tbl_ticks[r_idx]) - int(note.tick_on))
+            if dist > tol_ticks:
+                continue
+            unused_bonus = 0 if r_idx not in used_rows else tol_ticks
+            score_dist = dist + unused_bonus
+            if score_dist < best_dist:
+                best_dist = score_dist
+                best_r = r_idx
+        if best_r >= 0:
+            used_rows.add(best_r)
+            matched_note_idx.append(n_idx)
+            matched_row_idx.append(best_r)
+
+    if not matched_note_idx:
+        return perf, stats
+
+    aligned_notes = [sorted_notes[i] for i in matched_note_idx]
+    row_sel = np.array(matched_row_idx, dtype=np.int64)
+    n_align = len(aligned_notes)
+    cur_vels = np.array([float(n.velocity) for n in aligned_notes], dtype=np.float64)
+    tbl = table[row_sel]
+    m_nums_sub = [m_nums[int(r)] for r in matched_row_idx]
+    q_per_m_sub = q_per_m[row_sel]
+    sorted_notes = aligned_notes
+    stats["alignment_rate"] = round(n_align / max(1, len(track.notes)), 4)
+    v_feats: np.ndarray | None = None
+
+    # 2. Polyphonic voicing floor with variance restoration (bring_out)
+    if (forest_bundle.voicing is not None or forest_bundle.asynchrony is not None) and n_align > 0:
         v_feats = voicing_features(tbl)
+
+    if forest_bundle.voicing is not None and v5_voicing_strength > 0.0 and v_feats is not None:
         v_delta = np.asarray(forest_bundle.voicing.predict(v_feats), dtype=np.float64)
-        # Center per chord neighborhood so macro dynamics remain faithful to Timestral/score
         v_delta = v_delta - float(np.median(v_delta))
+        done = over_neighbours(tbl, cur_vels, reach=1.0)
+        both = v_delta + 0.35 * (done - float(np.mean(done)))
+        target_std = max(float(np.std(v_delta)) * 1.45, float(np.std(done)), 1e-6)
+        wanted = (both - float(np.mean(both))) * 1.15 * target_std / max(float(np.std(both)), 1e-6)
         c_scale = voicing_contrast_scale(tbl, cur_vels)
-        adj = np.clip(v_delta * c_scale * v5_voicing_strength, -22.0, 22.0)
+        adj = np.clip((wanted * c_scale - done) * v5_voicing_strength, -26.0, 26.0)
         cur_vels = np.clip(cur_vels + adj, 18.0, 114.0)
         stats["voicing_applied"] = True
         stats["voicing_delta_std"] = round(float(np.std(adj)), 3)
@@ -235,7 +302,7 @@ def realize_score_v5(
     # 3. Repeated phrase variation floor (repeats.npz)
     chains = find_repeated_phrases(tbl, m_nums_sub, q_per_m_sub)
     stats["repeats_found"] = len(chains)
-    beat_feats, _note_beat = beat_feature_matrix(tbl)
+    beat_feats, note_beat = beat_feature_matrix(tbl)
     n_beats = len(beat_feats)
     beat_log2_mod = np.zeros(n_beats, dtype=np.float64)
     t0_q = float(tbl[0, FIELD["onset"]])
@@ -270,16 +337,39 @@ def realize_score_v5(
                 applied_reps += 1
         stats["repeats_varied"] = applied_reps
 
-    for i in range(n_align):
-        sorted_notes[i].velocity = int(max(1, min(127, round(cur_vels[i]))))
-
-    # 4. Consensus breath rubato floor + melodic gravity curve
+    # 4. Consensus breath rubato floor (composer calibrated) + loudness swell + melodic gravity
     if forest_bundle.breath is not None and v5_breath_strength > 0.0 and n_beats > 0:
         b_pred = np.asarray(forest_bundle.breath.predict(beat_feats), dtype=np.float64)
         b_pred = b_pred - float(np.median(b_pred))
-        beat_log2_mod += np.clip(b_pred * v5_breath_strength, -0.22, 0.22)
+        b_smooth = gaussian_filter1d(b_pred, sigma=0.45, mode="nearest")
+        b_std = float(np.std(b_smooth))
+        target_rubato = rubato_of_composer(composer or getattr(score, "composer", None), genre) * 0.55
+        if b_std > 1e-4:
+            gain = min(4.5, target_rubato / b_std)
+            b_scaled = b_smooth * gain
+        else:
+            b_scaled = b_smooth
+        beat_log2_mod += np.clip(b_scaled * v5_breath_strength, -0.32, 0.32)
         stats["breath_applied"] = True
-        stats["breath_std_log2"] = round(float(np.std(b_pred)), 4)
+        stats["breath_std_log2"] = round(float(np.std(b_scaled)), 4)
+        stats["target_rubato_log2"] = round(float(target_rubato), 4)
+
+    if forest_bundle.breath_loud is not None and v5_breath_strength > 0.0 and n_beats > 0:
+        bl_pred = np.asarray(forest_bundle.breath_loud.predict(beat_feats), dtype=np.float64)
+        bl_pred = bl_pred - float(np.median(bl_pred))
+        bl_smooth = gaussian_filter1d(bl_pred, sigma=0.8, mode="nearest")
+        bl_std = float(np.std(bl_smooth))
+        if bl_std > 1e-4:
+            bl_scaled = np.clip(bl_smooth * min(2.2, 3.2 / bl_std), -6.5, 6.5) * v5_breath_strength
+        else:
+            bl_scaled = np.zeros_like(bl_smooth)
+        note_bl = np.interp(note_beat, np.arange(n_beats, dtype=np.float64) + 0.5, bl_scaled)
+        cur_vels = np.clip(cur_vels + note_bl, 18.0, 114.0)
+        stats["breath_loud_applied"] = True
+        stats["breath_loud_std_vel"] = round(float(np.std(note_bl)), 3)
+
+    for i in range(n_align):
+        sorted_notes[i].velocity = int(max(1, min(127, round(cur_vels[i]))))
 
     if v5_gravity_strength > 0.0 and n_beats > 0:
         grav = _melodic_gravity_by_beat(tbl, n_beats) * v5_gravity_strength
@@ -287,6 +377,77 @@ def realize_score_v5(
 
     if float(np.max(np.abs(beat_log2_mod))) > 1e-4:
         _apply_beat_tempo_mod(perf, beat_log2_mod, t0_q=t0_q, strength=1.0)
+
+    # 4b. Learned chord micro asynchrony (asynchrony.npz)
+    _, tbl_chord_ids = chord_index(tbl[:, FIELD["onset"]].astype(np.float64))
+    n_tbl_chords = int(tbl_chord_ids.max()) + 1 if len(tbl_chord_ids) > 0 else 0
+    chord_counts = np.bincount(tbl_chord_ids, minlength=n_tbl_chords) if n_tbl_chords > 0 else np.zeros(0, dtype=np.int64)
+    if (
+        forest_bundle.asynchrony is not None
+        and v5_async_strength > 0.0
+        and v_feats is not None
+        and int((chord_counts >= 2).sum()) > 0
+    ):
+        raw_ms = np.asarray(forest_bundle.asynchrony.predict(v_feats), dtype=np.float64)
+        cap_ms = chord_spread_cap_ms(composer or getattr(score, "composer", None), genre)
+        # Zero center per chord and measure natural predicted spreads on multi note chords
+        c_mean_ms = np.bincount(tbl_chord_ids, weights=raw_ms, minlength=n_tbl_chords) / np.maximum(chord_counts, 1)
+        centered_ms = raw_ms - c_mean_ms[tbl_chord_ids]
+        c_lo = np.full(n_tbl_chords, np.inf, dtype=np.float64)
+        c_hi = np.full(n_tbl_chords, -np.inf, dtype=np.float64)
+        np.minimum.at(c_lo, tbl_chord_ids, centered_ms)
+        np.maximum.at(c_hi, tbl_chord_ids, centered_ms)
+        multi = chord_counts >= 2
+        raw_spreads = c_hi[multi] - c_lo[multi]
+        med_raw = float(np.median(raw_spreads)) if len(raw_spreads) else 0.0
+        target_med = cap_ms * 0.72
+        global_gain = min(3.5, target_med / max(med_raw, 1e-3)) if med_raw > 0.1 else 1.0
+
+        scaled_ms = np.zeros(n_align, dtype=np.float64)
+        applied_spreads: list[float] = []
+        for c_id in np.flatnonzero(multi):
+            idx_c = np.flatnonzero(tbl_chord_ids == c_id)
+            vals = centered_ms[idx_c] * global_gain * v5_async_strength
+            # Subtle deterministic finger jitter fallback if tree prediction collapses on a chord
+            span = float(vals.max() - vals.min())
+            if span < 1.0:
+                pitches_c = tbl[idx_c, FIELD["pitch"]].astype(np.float64)
+                rank = np.argsort(np.argsort(pitches_c)).astype(np.float64)
+                rank -= float(rank.mean())
+                vals = rank * (target_med * 0.45 / max(float(rank.max() - rank.min()), 1.0)) * v5_async_strength
+                span = float(vals.max() - vals.min())
+            if span > cap_ms:
+                vals = vals * (cap_ms / span)
+                span = cap_ms
+            scaled_ms[idx_c] = vals
+            applied_spreads.append(span)
+
+        # Shift realized note start/end times in seconds, keeping minimum duration and pitch separation
+        note_on_s = np.array([_ticks_to_seconds(n.tick_on, perf.ppq, perf.tempo_events) for n in sorted_notes[:n_align]], dtype=np.float64)
+        note_off_s = np.array([_ticks_to_seconds(n.tick_off, perf.ppq, perf.tempo_events) for n in sorted_notes[:n_align]], dtype=np.float64)
+        new_on_s = np.maximum(0.0, note_on_s + scaled_ms * 0.001)
+        new_off_s = np.maximum(new_on_s + 0.035, note_off_s + scaled_ms * 0.001)
+        # Prevent same pitch overlap caused by micro timing shifts
+        by_pitch: dict[int, list[int]] = {}
+        for idx_n in range(n_align):
+            by_pitch.setdefault(int(sorted_notes[idx_n].pitch), []).append(idx_n)
+        for idxs in by_pitch.values():
+            if len(idxs) < 2:
+                continue
+            idxs.sort(key=lambda k: new_on_s[k])
+            for a, b in pairwise(idxs):
+                if new_off_s[a] > new_on_s[b] - 0.005:
+                    new_off_s[a] = max(new_on_s[a] + 0.020, new_on_s[b] - 0.005)
+        for idx_n in range(n_align):
+            sorted_notes[idx_n].tick_on = max(0, _seconds_to_ticks(float(new_on_s[idx_n]), perf.ppq, perf.tempo_events))
+            sorted_notes[idx_n].tick_off = max(
+                sorted_notes[idx_n].tick_on + 1,
+                _seconds_to_ticks(float(new_off_s[idx_n]), perf.ppq, perf.tempo_events),
+            )
+        track.notes.sort(key=lambda n: (n.tick_on, n.pitch))
+        stats["async_applied"] = True
+        stats["async_median_ms"] = round(float(np.median(applied_spreads)), 2) if applied_spreads else 0.0
+        stats["async_max_ms"] = round(float(max(applied_spreads, default=0.0)), 2)
 
     # 5. Learned DP sustain pedal with half pedaling and phrase breath lifts
     f_feats, chord_ids = foot_features(tbl, composer=composer or getattr(score, "composer", None))
@@ -297,16 +458,18 @@ def realize_score_v5(
         else:
             wish = np.full(len(f_feats), 0.3, dtype=np.float64)
 
-        first_idx = np.flatnonzero(np.concatenate([[True], np.diff(chord_ids) > 0]))
-        struck_sec = np.array(
-            [_ticks_to_seconds(sorted_notes[int(idx)].tick_on, perf.ppq, perf.tempo_events) for idx in first_idx],
-            dtype=np.float64,
+        # Use chord mean onset after micro asynchrony so pedal stays locked to the chord center
+        c_on_sum = np.bincount(
+            chord_ids,
+            weights=np.array([_ticks_to_seconds(sorted_notes[i].tick_on, perf.ppq, perf.tempo_events) for i in range(n_align)], dtype=np.float64),
+            minlength=len(f_feats),
         )
+        c_on_cnt = np.maximum(np.bincount(chord_ids, minlength=len(f_feats)), 1)
+        struck_sec = c_on_sum / c_on_cnt
         # Preserve any written composer pedal marks if present
         written_marks: list[tuple[float, float]] = []
         part = score.parts[0]
         if part.pedals:
-            # Map pedal down/change/up to quarter ranges only when sparse explicit spans exist
             pass
 
         dp_moves = compute_dp_pedal(

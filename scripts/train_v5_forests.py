@@ -31,6 +31,7 @@ from timestral_musicality.v5.forest import load_forest, save_forest
 from timestral_musicality.v5.score_features import (
     FIELD,
     beat_feature_matrix,
+    chord_index,
     extract_score_table,
     find_repeated_phrases,
     foot_features,
@@ -289,14 +290,30 @@ def _align_performance(
         if match_rate < 0.35:
             return None
 
-        # 1. Voicing dataset (note-level velocity relative to neighborhood mean)
+        # 1. Voicing dataset (note level velocity relative to neighborhood mean)
         tbl_m = table[matched_mask]
         vel_m = matched_vel[matched_mask]
         v_x = voicing_features(tbl_m)
         v_y = over_neighbours(tbl_m, vel_m, reach=1.0)
 
-        # 2. Breath dataset (beat-level log2 beat duration relative to surrounding 8 beats)
-        beat_feats, _ = beat_feature_matrix(table)
+        # 1b. Chord micro asynchrony dataset (per note onset offset in ms inside multi note chords)
+        _, m_chord_ids = chord_index(tbl_m[:, FIELD["onset"]].astype(np.float64))
+        m_counts = np.bincount(m_chord_ids)
+        multi_note_mask = m_counts[m_chord_ids] >= 2
+        if int(multi_note_mask.sum()) >= 2:
+            t_m = matched_t[matched_mask]
+            c_sums = np.bincount(m_chord_ids, weights=t_m)
+            c_means = c_sums / np.maximum(m_counts, 1)
+            offsets_ms = (t_m - c_means[m_chord_ids]) * 1000.0
+            valid_async = multi_note_mask & (np.abs(offsets_ms) <= 65.0)
+            a_x = v_x[valid_async]
+            a_y = np.clip(offsets_ms[valid_async], -45.0, 45.0)
+        else:
+            a_x = np.zeros((0, v_x.shape[1]), dtype=np.float32)
+            a_y = np.zeros(0, dtype=np.float64)
+
+        # 2. Breath dataset (beat level log2 duration and beat loudness swells)
+        beat_feats, note_beat_all = beat_feature_matrix(table)
         pf_ioi = np.diff(pf_b)
         sc_ioi = np.maximum(np.diff(sc_b), 1e-3)
         valid_ioi = (pf_ioi > 0.05) & (pf_ioi < 6.0)
@@ -316,6 +333,27 @@ def _align_performance(
         else:
             b_x = np.zeros((0, beat_feats.shape[1]), dtype=np.float32)
             b_y = np.zeros(0, dtype=np.float64)
+
+        if len(beat_feats) >= 8 and len(tbl_m) >= 8:
+            n_b = len(beat_feats)
+            slots = np.clip(np.floor(note_beat_all[matched_mask] + 1e-3).astype(np.int64), 0, n_b - 1)
+            b_cnt = np.bincount(slots, minlength=n_b)
+            b_sum = np.bincount(slots, weights=vel_m, minlength=n_b)
+            present = np.flatnonzero(b_cnt > 0)
+            if len(present) >= 4:
+                b_vel = np.interp(np.arange(n_b), present, b_sum[present] / b_cnt[present])
+                bl_rel = np.zeros(n_b, dtype=np.float64)
+                for k in range(n_b):
+                    lo, hi = max(0, k - 8), min(n_b, k + 9)
+                    bl_rel[k] = b_vel[k] - float(np.median(b_vel[lo:hi]))
+                bl_x = beat_feats
+                bl_y = np.clip(bl_rel, -25.0, 25.0)
+            else:
+                bl_x = np.zeros((0, beat_feats.shape[1]), dtype=np.float32)
+                bl_y = np.zeros(0, dtype=np.float64)
+        else:
+            bl_x = np.zeros((0, beat_feats.shape[1]), dtype=np.float32)
+            bl_y = np.zeros(0, dtype=np.float64)
 
         # 3. Foot (pedal) dataset (chord-level CC64 >= 40)
         if len(cc_ts) >= 2:
@@ -363,8 +401,12 @@ def _align_performance(
             "match_rate": match_rate,
             "v_x": v_x,
             "v_y": v_y,
+            "a_x": a_x,
+            "a_y": a_y,
             "b_x": b_x,
             "b_y": b_y,
+            "bl_x": bl_x,
+            "bl_y": bl_y,
             "f_x": f_x,
             "f_y": f_y,
             "r_x": r_x,
@@ -460,6 +502,45 @@ def main() -> None:
         "median_corr": round(statistics.median(b_corrs), 3) if b_corrs else 0.0,
     }
     report["sizes_kb"]["breath.npz"] = round(p_breath.stat().st_size / 1024.0, 1)
+
+    # 2b. Breath loudness forest
+    blx_list = [x["bl_x"] for x in tr_items if len(x["bl_x"]) > 0]
+    bly_list = [x["bl_y"] for x in tr_items if len(x["bl_y"]) > 0]
+    if blx_list:
+        blx_tr = np.concatenate(blx_list, axis=0)
+        bly_tr = np.concatenate(bly_list, axis=0)
+        print(f"Training breath_loud.npz on {len(blx_tr)} beats...")
+        m_bl = HistGradientBoostingRegressor(max_iter=160, max_depth=5, min_samples_leaf=25, learning_rate=0.05, random_state=42)
+        m_bl.fit(blx_tr, bly_tr)
+        p_bl = save_forest(m_bl, CKPT_OUT / "breath_loud.npz")
+        f_bl = load_forest(p_bl)
+        bl_corrs = [_corr(f_bl.predict(x["bl_x"]), x["bl_y"]) for x in va_items if len(x["bl_x"]) >= 16]
+        report["metrics"]["breath_loud"] = {
+            "median_corr": round(statistics.median(bl_corrs), 3) if bl_corrs else 0.0,
+        }
+        report["sizes_kb"]["breath_loud.npz"] = round(p_bl.stat().st_size / 1024.0, 1)
+
+    # 2c. Chord micro asynchrony forest
+    ax_list = [x["a_x"] for x in tr_items if len(x["a_x"]) > 0]
+    ay_list = [x["a_y"] for x in tr_items if len(x["a_y"]) > 0]
+    if ax_list:
+        ax_tr = np.concatenate(ax_list, axis=0)
+        ay_tr = np.concatenate(ay_list, axis=0)
+        print(f"Training asynchrony.npz on {len(ax_tr)} chord notes...")
+        m_async = HistGradientBoostingRegressor(max_iter=180, max_depth=6, min_samples_leaf=30, learning_rate=0.05, random_state=42)
+        m_async.fit(ax_tr, ay_tr)
+        p_async = save_forest(m_async, CKPT_OUT / "asynchrony.npz")
+        f_async = load_forest(p_async)
+        a_corrs = [_corr(f_async.predict(x["a_x"]), x["a_y"]) for x in va_items if len(x["a_x"]) >= 20]
+        a_maes = [float(np.mean(np.abs(f_async.predict(x["a_x"]) - x["a_y"]))) for x in va_items if len(x["a_x"]) >= 20]
+        a_flat = [float(np.mean(np.abs(x["a_y"]))) for x in va_items if len(x["a_x"]) >= 20]
+        report["metrics"]["asynchrony"] = {
+            "median_corr": round(statistics.median(a_corrs), 3) if a_corrs else 0.0,
+            "median_mae_ms": round(statistics.median(a_maes), 2) if a_maes else 0.0,
+            "flat_mae_ms": round(statistics.median(a_flat), 2) if a_flat else 0.0,
+            "train_notes": len(ax_tr),
+        }
+        report["sizes_kb"]["asynchrony.npz"] = round(p_async.stat().st_size / 1024.0, 1)
 
     # 3. Foot (pedal) forest
     fx_tr_list = [x["f_x"] for x in tr_items if len(x["f_x"]) > 0]
