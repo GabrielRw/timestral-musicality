@@ -1,0 +1,188 @@
+{
+  "forest_training_report": {
+    "train_performances": 205,
+    "val_performances": 9,
+    "train_pieces": 75,
+    "val_pieces": [
+      "Bach/Prelude/bwv_846",
+      "Chopin/Berceuse_op_57",
+      "Rachmaninoff/Preludes_op_23/4",
+      "Ravel/Pavane",
+      "Schubert/Piano_Sonatas/664-2"
+    ],
+    "mean_match_rate_train": 0.827,
+    "mean_match_rate_val": 0.931,
+    "metrics": {
+      "voicing": {
+        "median_corr": 0.662,
+        "median_mae_vel": 6.3,
+        "flat_mae_vel": 8.04
+      },
+      "breath": {
+        "median_corr": 0.286
+      },
+      "foot": {
+        "median_chord_agreement": 0.967,
+        "mean_chord_agreement": 0.927,
+        "majority_baseline_acc": 0.971,
+        "train_down_rate": 0.671,
+        "per_piece": {
+          "Bach/Prelude/bwv_846": 0.695,
+          "Chopin/Berceuse_op_57": 0.978,
+          "Rachmaninoff/Preludes_op_23/4": 0.985,
+          "Ravel/Pavane": 0.883,
+          "Schubert/Piano_Sonatas/664-2": 0.979
+        }
+      },
+      "repeats": {
+        "vel_corr": 0.0,
+        "tempo_corr": 0.0,
+        "val_transitions": 4
+      }
+    },
+    "sizes_kb": {
+      "voicing.npz": 97.3,
+      "breath.npz": 66.9,
+      "foot.npz": 100.4,
+      "repeats.npz": 990.3
+    },
+    "total_size_kb": 1254.9
+  },
+  "pieces": {
+    "bach_bwv846": {
+      "v4": {
+        "label": "V4 Timestral Touch",
+        "notes": 304,
+        "duration_s": 57.02,
+        "vel_min": 39,
+        "vel_max": 88,
+        "vel_unique": 45,
+        "vel_std": 12.94,
+        "melody_minus_accomp": 0.0,
+        "bpm_min": 78.0,
+        "bpm_max": 84.6,
+        "cc64_events": 38,
+        "cc64_half_pedal_events": 0,
+        "cc64_unique_levels": 2,
+        "max_chord_spread_ms": 0.0
+      },
+      "v5": {
+        "label": "V5 Hybrid (Timestral + 4 Forests)",
+        "notes": 304,
+        "duration_s": 60.04,
+        "vel_min": 35,
+        "vel_max": 92,
+        "vel_unique": 53,
+        "vel_std": 13.56,
+        "melody_minus_accomp": 0.0,
+        "bpm_min": 69.7,
+        "bpm_max": 86.6,
+        "cc64_events": 61,
+        "cc64_half_pedal_events": 0,
+        "cc64_unique_levels": 2,
+        "max_chord_spread_ms": 0.0,
+        "v5_stats": {
+          "voicing_applied": true,
+          "breath_applied": true,
+          "repeats_found": 1,
+          "pedal_dp_moves": 61,
+          "pedal_half_moves": 0,
+          "voicing_delta_std": 2.512,
+          "repeats_varied": 1,
+          "breath_std_log2": 0.0439,
+          "pedal_wish_mean": 0.032
+        }
+      }
+    },
+    "satie_gym1": {
+      "v4": {
+        "label": "V4 Timestral Touch",
+        "notes": 83,
+        "duration_s": 38.95,
+        "vel_min": 15,
+        "vel_max": 70,
+        "vel_unique": 35,
+        "vel_std": 13.64,
+        "melody_minus_accomp": -0.76,
+        "bpm_min": 68.2,
+        "bpm_max": 84.3,
+        "cc64_events": 32,
+        "cc64_half_pedal_events": 0,
+        "cc64_unique_levels": 2,
+        "max_chord_spread_ms": 0.0
+      },
+      "v5": {
+        "label": "V5 Hybrid (Timestral + 4 Forests)",
+        "notes": 83,
+        "duration_s": 39.77,
+        "vel_min": 19,
+        "vel_max": 80,
+        "vel_unique": 44,
+        "vel_std": 14.48,
+        "melody_minus_accomp": 11.44,
+        "bpm_min": 63.5,
+        "bpm_max": 88.3,
+        "cc64_events": 37,
+        "cc64_half_pedal_events": 0,
+        "cc64_unique_levels": 2,
+        "max_chord_spread_ms": 0.0,
+        "v5_stats": {
+          "voicing_applied": true,
+          "breath_applied": true,
+          "repeats_found": 2,
+          "pedal_dp_moves": 37,
+          "pedal_half_moves": 0,
+          "voicing_delta_std": 6.377,
+          "repeats_varied": 2,
+          "breath_std_log2": 0.0592,
+          "pedal_wish_mean": 0.735
+        }
+      }
+    },
+    "traumerei_yarden": {
+      "v4": {
+        "label": "V4 Timestral Touch",
+        "notes": 461,
+        "duration_s": 197.11,
+        "vel_min": 32,
+        "vel_max": 88,
+        "vel_unique": 53,
+        "vel_std": 11.5,
+        "melody_minus_accomp": 12.08,
+        "bpm_min": 20.0,
+        "bpm_max": 74.7,
+        "cc64_events": 0,
+        "cc64_half_pedal_events": 0,
+        "cc64_unique_levels": 0,
+        "max_chord_spread_ms": 0.0
+      },
+      "v5": {
+        "label": "V5 Hybrid (Timestral + 4 Forests)",
+        "notes": 461,
+        "duration_s": 196.98,
+        "vel_min": 30,
+        "vel_max": 96,
+        "vel_unique": 65,
+        "vel_std": 13.88,
+        "melody_minus_accomp": 12.21,
+        "bpm_min": 20.0,
+        "bpm_max": 74.3,
+        "cc64_events": 211,
+        "cc64_half_pedal_events": 0,
+        "cc64_unique_levels": 2,
+        "max_chord_spread_ms": 0.0,
+        "v5_stats": {
+          "voicing_applied": true,
+          "breath_applied": true,
+          "repeats_found": 2,
+          "pedal_dp_moves": 211,
+          "pedal_half_moves": 0,
+          "voicing_delta_std": 6.906,
+          "repeats_varied": 3,
+          "breath_std_log2": 0.0306,
+          "pedal_wish_mean": 0.715
+        }
+      }
+    }
+  }
+}

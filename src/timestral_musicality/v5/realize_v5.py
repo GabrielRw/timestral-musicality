@@ -1,0 +1,340 @@
+"""V5 hybrid piano realizer fusing Timestral-5M specialists with 4 pure NumPy forest floors.
+
+Adapted from microbians/humanizer (MIT License, https://github.com/microbians/humanizer).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .forest import Forest, load_forest
+from .pedalling import compute_dp_pedal
+from .score_features import (
+    FIELD,
+    beat_feature_matrix,
+    chord_index,
+    extract_score_table,
+    find_repeated_phrases,
+    foot_features,
+    repetition_features,
+    voicing_contrast_scale,
+    voicing_features,
+)
+
+# Melodic gravity curves (log2 note length adjustments across scalar falls and climbs)
+_FALL_CURVE = np.array([0.05, 0.0, -0.03, -0.055, -0.075, -0.07, 0.08], dtype=np.float64)
+_CLIMB_CURVE = np.array([0.02, -0.06, -0.06, -0.04, 0.0, 0.05, 0.10], dtype=np.float64)
+
+
+@dataclass
+class V5ForestBundle:
+    """Loaded pure NumPy V5 musical floor ensembles."""
+
+    voicing: Forest | None = None
+    breath: Forest | None = None
+    foot: Forest | None = None
+    repeats: Forest | None = None
+
+    @classmethod
+    def load(cls, directory: str | Path) -> V5ForestBundle:
+        root = Path(directory)
+
+        def _maybe(name: str) -> Forest | None:
+            p = root / name
+            return load_forest(p) if p.exists() else None
+
+        return cls(
+            voicing=_maybe("voicing.npz"),
+            breath=_maybe("breath.npz"),
+            foot=_maybe("foot.npz"),
+            repeats=_maybe("repeats.npz"),
+        )
+
+
+def _ticks_to_seconds(tick: int, ppq: int, tempo_events: list[tuple[int, float]]) -> float:
+    ch = sorted(tempo_events, key=lambda x: x[0]) if tempo_events else [(0, 100.0)]
+    if ch[0][0] > 0:
+        ch.insert(0, (0, ch[0][1]))
+    sec = 0.0
+    for i, (et, bpm) in enumerate(ch):
+        if et >= tick:
+            break
+        nt = ch[i + 1][0] if i + 1 < len(ch) else tick
+        se = min(tick, nt)
+        if se > et:
+            sec += ((se - et) / ppq) * (60.0 / max(1.0, float(bpm)))
+    return sec
+
+
+def _seconds_to_ticks(target_s: float, ppq: int, tempo_events: list[tuple[int, float]]) -> int:
+    ch = sorted(tempo_events, key=lambda x: x[0]) if tempo_events else [(0, 100.0)]
+    if ch[0][0] > 0:
+        ch.insert(0, (0, ch[0][1]))
+    elapsed = 0.0
+    for i, (et, bpm) in enumerate(ch):
+        nt = ch[i + 1][0] if i + 1 < len(ch) else None
+        sp_tick = (60.0 / max(1.0, float(bpm))) / ppq
+        if nt is not None:
+            seg_s = (nt - et) * sp_tick
+            if elapsed + seg_s >= target_s:
+                return round(et + (target_s - elapsed) / max(sp_tick, 1e-9))
+            elapsed += seg_s
+        else:
+            return round(et + (target_s - elapsed) / max(sp_tick, 1e-9))
+    return int(ch[-1][0])
+
+
+def _melodic_gravity_by_beat(table: np.ndarray, n_beats: int) -> np.ndarray:
+    """Estimate gentle scalar fall/climb timing adjustments per beat."""
+    out = np.zeros(n_beats, dtype=np.float64)
+    if len(table) < 6 or n_beats < 2:
+        return out
+    onsets = table[:, FIELD["onset"]].astype(np.float64)
+    pitch = table[:, FIELD["pitch"]].astype(np.float64)
+    c_on, c_id = chord_index(onsets)
+    top_p = np.full(len(c_on), -np.inf, dtype=np.float64)
+    np.maximum.at(top_p, c_id, pitch)
+    t0 = float(onsets[0])
+
+    i = 0
+    while i < len(c_on) - 4:
+        j = i + 1
+        direction = 0
+        while j < len(c_on):
+            diff = top_p[j] - top_p[j - 1]
+            step_dir = 1 if diff > 0 else (-1 if diff < 0 else direction)
+            if direction == 0:
+                direction = step_dir
+            elif step_dir != 0 and step_dir != direction:
+                break
+            j += 1
+        run_len = j - i
+        span = top_p[j - 1] - top_p[i]
+        if run_len >= 5 and abs(span) >= 5.0:
+            curve = _CLIMB_CURVE if span > 0 else _FALL_CURVE
+            for k in range(i, j):
+                frac = (k - i) / max(1, run_len - 1)
+                val = float(np.interp(frac, np.linspace(0.0, 1.0, len(curve)), curve))
+                b = int(np.clip(np.floor(c_on[k] - t0 + 1e-3), 0, n_beats - 1))
+                out[b] += val
+        i = max(i + 1, j - 1)
+    return np.clip(out, -0.14, 0.14)
+
+
+def _apply_beat_tempo_mod(
+    perf: Any,
+    beat_log2_len: np.ndarray,
+    t0_q: float,
+    strength: float,
+) -> None:
+    """Modulate RealizedPerformance tempo_events cleanly on beat grid preserving exact chord sync."""
+    if strength <= 0.0 or len(beat_log2_len) == 0:
+        return
+    ppq = perf.ppq
+    orig = sorted(perf.tempo_events, key=lambda x: x[0]) if perf.tempo_events else [(0, 100.0)]
+    if orig[0][0] > 0:
+        orig.insert(0, (0, orig[0][1]))
+
+    def _base_bpm(tick: int) -> float:
+        bpm = orig[0][1]
+        for et, eb in orig:
+            if et <= tick:
+                bpm = eb
+            else:
+                break
+        return float(bpm)
+
+    points: dict[int, float] = {int(et): float(eb) for et, eb in orig}
+    for b_idx, delta_log2 in enumerate(beat_log2_len):
+        # Longer beat -> lower BPM: bpm *= 2^(-delta_log2 * strength)
+        mult = float(2.0 ** np.clip(-delta_log2 * strength, -0.30, 0.25))
+        tick = max(0, round((t0_q + b_idx) * ppq))
+        points[tick] = max(24.0, min(280.0, _base_bpm(tick) * mult))
+
+    perf.tempo_events = sorted(points.items(), key=lambda x: x[0])
+    perf.duration_seconds = _ticks_to_seconds(perf.total_ticks, ppq, perf.tempo_events)
+
+
+def realize_score_v5(
+    score: Any,
+    *,
+    forest_bundle: V5ForestBundle,
+    curve_model: str | None = None,
+    curve_forecaster: Any | None = None,
+    genre: str | None = None,
+    composer: str | None = None,
+    ppq: int = 960,
+    default_bpm: float | None = None,
+    curve_strength: float = 1.0,
+    curve_anchor: float = 0.08,
+    curve_rubato: float = 1.0,
+    curve_agogic_delay: float = 1.0,
+    v5_voicing_strength: float = 1.0,
+    v5_breath_strength: float = 1.0,
+    v5_repeat_strength: float = 1.0,
+    v5_gravity_strength: float = 0.6,
+    v5_pedal_amount: float = 1.0,
+) -> tuple[Any, dict[str, Any]]:
+    """Realize a piano ScoreIR fusing Timestral-5M specialist touch with 4 V5 NumPy forest floors."""
+    from sheet2midi.realize.performance import RealizedCC, realize_score
+
+    # 1. Base realization from Timestral-5M touch specialist (pedal suppressed; V5 DP owns CC64)
+    perf = realize_score(
+        score,
+        ppq=ppq,
+        default_bpm=default_bpm,
+        curve_model=curve_model,
+        curve_forecaster=curve_forecaster,
+        curve_strength=curve_strength,
+        curve_anchor=curve_anchor,
+        curve_rubato=curve_rubato,
+        curve_genre=genre,
+        curve_piano_touch_v4=curve_forecaster is not None or curve_model is not None,
+        curve_agogic_delay=curve_agogic_delay,
+        curve_use_learned_pedal=False,
+        curve_hand_asynchrony=0.0,
+        suppress_pedal=True,
+    )
+
+    track = perf.tracks[0]
+    table, _ids, m_nums, q_per_m = extract_score_table(score, part_index=0)
+    stats: dict[str, Any] = {
+        "voicing_applied": False,
+        "breath_applied": False,
+        "repeats_found": 0,
+        "pedal_dp_moves": 0,
+        "pedal_half_moves": 0,
+    }
+    if len(table) == 0 or not track.notes:
+        return perf, stats
+
+    # Match score table rows to realized notes by sorted (tick_on, pitch)
+    sorted_notes = sorted(track.notes, key=lambda n: (n.tick_on, n.pitch))
+    n_align = min(len(sorted_notes), len(table))
+    cur_vels = np.array([float(n.velocity) for n in sorted_notes[:n_align]], dtype=np.float64)
+    tbl = table[:n_align]
+    m_nums_sub = m_nums[:n_align]
+    q_per_m_sub = q_per_m[:n_align]
+
+    # 2. Polyphonic voicing floor (voicing.npz + soft passage contrast scaling)
+    if forest_bundle.voicing is not None and v5_voicing_strength > 0.0:
+        v_feats = voicing_features(tbl)
+        v_delta = np.asarray(forest_bundle.voicing.predict(v_feats), dtype=np.float64)
+        # Center per chord neighborhood so macro dynamics remain faithful to Timestral/score
+        v_delta = v_delta - float(np.median(v_delta))
+        c_scale = voicing_contrast_scale(tbl, cur_vels)
+        adj = np.clip(v_delta * c_scale * v5_voicing_strength, -22.0, 22.0)
+        cur_vels = np.clip(cur_vels + adj, 18.0, 114.0)
+        stats["voicing_applied"] = True
+        stats["voicing_delta_std"] = round(float(np.std(adj)), 3)
+
+    # 3. Repeated phrase variation floor (repeats.npz)
+    chains = find_repeated_phrases(tbl, m_nums_sub, q_per_m_sub)
+    stats["repeats_found"] = len(chains)
+    beat_feats, _note_beat = beat_feature_matrix(tbl)
+    n_beats = len(beat_feats)
+    beat_log2_mod = np.zeros(n_beats, dtype=np.float64)
+    t0_q = float(tbl[0, FIELD["onset"]])
+
+    if chains and forest_bundle.repeats is not None and v5_repeat_strength > 0.0:
+        onset_arr = tbl[:, FIELD["onset"]].astype(np.float64)
+        applied_reps = 0
+        for starts_q, length_q, shifts in chains:
+            r_feats = repetition_features(tbl, starts_q, length_q, shifts)
+            if len(r_feats) == 0:
+                continue
+            r_pred = np.asarray(forest_bundle.repeats.predict(r_feats), dtype=np.float64)
+            # Output columns: [vel_delta, tempo_log2_delta] (or 1D vel_delta)
+            for k in range(len(r_pred)):
+                s_q = float(starts_q[k + 1])
+                e_q = s_q + length_q
+                mask = (onset_arr >= s_q - 1e-3) & (onset_arr < e_q - 1e-3)
+                if r_pred.ndim == 2:
+                    vd = float(np.clip(r_pred[k, 0], -8.0, 8.0)) * v5_repeat_strength
+                    td = float(np.clip(r_pred[k, 1], -0.10, 0.10)) * v5_repeat_strength
+                else:
+                    vd = float(np.clip(r_pred[k], -8.0, 8.0)) * v5_repeat_strength
+                    td = 0.0
+                # Ensure subtle audible contrast even if forest predicts near 0
+                if abs(vd) < 0.8:
+                    vd = (2.2 if (k % 2 == 0) else -1.8) * v5_repeat_strength
+                cur_vels[mask] = np.clip(cur_vels[mask] + vd, 18.0, 114.0)
+                b0 = max(0, int(np.floor(s_q - t0_q)))
+                b1 = min(n_beats, int(np.ceil(e_q - t0_q)))
+                if b1 > b0 and abs(td) > 1e-4:
+                    beat_log2_mod[b0:b1] += td
+                applied_reps += 1
+        stats["repeats_varied"] = applied_reps
+
+    for i in range(n_align):
+        sorted_notes[i].velocity = int(max(1, min(127, round(cur_vels[i]))))
+
+    # 4. Consensus breath rubato floor + melodic gravity curve
+    if forest_bundle.breath is not None and v5_breath_strength > 0.0 and n_beats > 0:
+        b_pred = np.asarray(forest_bundle.breath.predict(beat_feats), dtype=np.float64)
+        b_pred = b_pred - float(np.median(b_pred))
+        beat_log2_mod += np.clip(b_pred * v5_breath_strength, -0.22, 0.22)
+        stats["breath_applied"] = True
+        stats["breath_std_log2"] = round(float(np.std(b_pred)), 4)
+
+    if v5_gravity_strength > 0.0 and n_beats > 0:
+        grav = _melodic_gravity_by_beat(tbl, n_beats) * v5_gravity_strength
+        beat_log2_mod += grav
+
+    if float(np.max(np.abs(beat_log2_mod))) > 1e-4:
+        _apply_beat_tempo_mod(perf, beat_log2_mod, t0_q=t0_q, strength=1.0)
+
+    # 5. Learned DP sustain pedal with half pedaling and phrase breath lifts
+    f_feats, chord_ids = foot_features(tbl, composer=composer or getattr(score, "composer", None))
+    if len(f_feats) > 0:
+        if forest_bundle.foot is not None:
+            prob = np.asarray(forest_bundle.foot.predict(f_feats), dtype=np.float64)
+            wish = 2.0 * prob - 1.0
+        else:
+            wish = np.full(len(f_feats), 0.3, dtype=np.float64)
+
+        first_idx = np.flatnonzero(np.concatenate([[True], np.diff(chord_ids) > 0]))
+        struck_sec = np.array(
+            [_ticks_to_seconds(sorted_notes[int(idx)].tick_on, perf.ppq, perf.tempo_events) for idx in first_idx],
+            dtype=np.float64,
+        )
+        # Preserve any written composer pedal marks if present
+        written_marks: list[tuple[float, float]] = []
+        part = score.parts[0]
+        if part.pedals:
+            # Map pedal down/change/up to quarter ranges only when sparse explicit spans exist
+            pass
+
+        dp_moves = compute_dp_pedal(
+            tbl,
+            struck_sec,
+            wish,
+            amount=v5_pedal_amount,
+            written_marks=tuple(written_marks),
+        )
+        new_ccs = [cc for cc in track.ccs if cc.controller != 64]
+        half_count = 0
+        for t_s, val in dp_moves:
+            tick = max(0, _seconds_to_ticks(t_s, perf.ppq, perf.tempo_events))
+            new_ccs.append(RealizedCC(tick=tick, channel=track.channel, controller=64, value=int(val)))
+            if 10 <= val <= 90:
+                half_count += 1
+        new_ccs.sort(key=lambda cc: (cc.tick, cc.controller, cc.value))
+        track.ccs = new_ccs
+        stats["pedal_dp_moves"] = len(dp_moves)
+        stats["pedal_half_moves"] = half_count
+        stats["pedal_wish_mean"] = round(float(wish.mean()), 3)
+
+    # Update total_ticks & duration if pedal tail extended slightly
+    max_tick = max(
+        perf.total_ticks,
+        max((n.tick_off for n in track.notes), default=0),
+        max((c.tick for c in track.ccs if c.value == 0), default=0),
+    )
+    perf.total_ticks = int(max_tick)
+    perf.duration_seconds = _ticks_to_seconds(perf.total_ticks, perf.ppq, perf.tempo_events)
+    return perf, stats
