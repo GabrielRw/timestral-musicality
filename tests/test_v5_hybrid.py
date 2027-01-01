@@ -190,3 +190,35 @@ def test_humanize_midi_v5_roundtrip() -> None:
             assert 0.0 < stats["async_max_ms"] <= 25.0
         issues = verify_midi(parse_midi(out.read_bytes()))
         assert issues == [], f"humanize_midi_v5 verify failed: {issues}"
+
+
+def test_humanize_midi_v5_preserves_grace_and_compresses_spikes() -> None:
+    import mido
+
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "synthetic_grace_spikes.mid"
+        out = Path(td) / "out.mid"
+        mf = mido.MidiFile(type=1, ticks_per_beat=480)
+        meta = mido.MidiTrack()
+        meta.append(mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(72.0), time=0))
+        meta.append(mido.MetaMessage("time_signature", numerator=4, denominator=4, time=0))
+        meta.append(mido.MetaMessage("end_of_track", time=0))
+        mf.tracks.append(meta)
+
+        tr = mido.MidiTrack()
+        # Add 1 zero tick grace note followed by 16 notes with harsh synthetic velocity swings (std ~28)
+        tr.append(mido.Message("note_on", note=72, velocity=50, time=0))
+        tr.append(mido.Message("note_off", note=72, velocity=0, time=0))
+        for i in range(16):
+            v = 25 if (i % 2 == 0) else 105
+            tr.append(mido.Message("note_on", note=60 + (i % 8), velocity=v, time=0))
+            tr.append(mido.Message("note_off", note=60 + (i % 8), velocity=0, time=480))
+        tr.append(mido.MetaMessage("end_of_track", time=0))
+        mf.tracks.append(tr)
+        mf.save(str(src))
+
+        stats = humanize_midi_v5(src, out, composer="Rachmaninoff", bpm=72.0)
+        assert stats["notes"] == 17, f"Expected zero tick grace note to be preserved (17), got {stats['notes']}"
+        out_mf = mido.MidiFile(str(out))
+        vels = [m.velocity for m in out_mf.tracks[1] if m.type == "note_on" and m.velocity > 0]
+        assert float(np.std(vels)) < 20.0, f"Expected spike compression (<20 std), got {np.std(vels):.2f}"

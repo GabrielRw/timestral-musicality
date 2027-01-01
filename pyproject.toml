@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "timestral-musicality"
-version = "0.5.1"
+version = "0.5.2"
 description = "Expressive musicality experiments fine tuning Mistral Timestral 5M on piano and trumpet performances."
 readme = "README.md"
 requires-python = ">=3.10"

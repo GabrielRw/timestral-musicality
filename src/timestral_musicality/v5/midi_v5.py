@@ -109,12 +109,12 @@ def midi_to_score_table(
     # Extract meta tempo and time signatures across all tracks
     tempos: list[tuple[int, float]] = []
     ts_events: list[tuple[int, int, int]] = []
-    raw_notes_by_track: list[tuple[int, list[tuple[int, int, int, int]]]] = []
+    raw_notes_by_track: list[tuple[int, list[tuple[int, int, int, int, float]]]] = []
 
     for tr_idx, tr in enumerate(mf.tracks):
         tk = 0
         active: dict[tuple[int, int], list[tuple[int, int]]] = {}
-        notes_t: list[tuple[int, int, int, int]] = []
+        notes_t: list[tuple[int, int, int, int, float]] = []
         for msg in tr:
             tk += int(msg.time)
             if msg.type == "set_tempo":
@@ -128,10 +128,13 @@ def midi_to_score_table(
                 if active.get(key):
                     on_tk, vel = active[key].pop(0)
                     if tk > on_tk:
-                        notes_t.append((on_tk, tk - on_tk, int(msg.note), vel))
+                        notes_t.append((on_tk, tk - on_tk, int(msg.note), vel, 0.0))
+                    else:
+                        # Preserve zero tick grace notes with a short audible duration
+                        notes_t.append((on_tk, max(1, ppq // 16), int(msg.note), vel, 1.0))
         for (_, pitch), stack in active.items():
             for on_tk, vel in stack:
-                notes_t.append((on_tk, max(ppq // 8, tk - on_tk), int(pitch), vel))
+                notes_t.append((on_tk, max(ppq // 8, tk - on_tk), int(pitch), vel, 0.0))
         if notes_t:
             raw_notes_by_track.append((tr_idx, notes_t))
 
@@ -148,7 +151,7 @@ def midi_to_score_table(
     base_bpm = tempos[0][1] if tempos else 100.0
 
     # Assign staves: with 2 or more tracks order by mean pitch descending (RH=1, LH=2)
-    flat_rows: list[tuple[int, int, int, int, float]] = []
+    flat_rows: list[tuple[int, int, int, int, float, float]] = []
     if len(raw_notes_by_track) >= 2:
         ranked = sorted(
             raw_notes_by_track,
@@ -157,12 +160,12 @@ def midi_to_score_table(
         )
         for rank_i, (_, nlist) in enumerate(ranked):
             staff = 1.0 if rank_i == 0 else 2.0
-            for on_tk, dur_tk, pitch, vel in nlist:
-                flat_rows.append((on_tk, dur_tk, pitch, vel, staff))
+            for on_tk, dur_tk, pitch, vel, is_gr in nlist:
+                flat_rows.append((on_tk, dur_tk, pitch, vel, staff, is_gr))
     else:
-        for on_tk, dur_tk, pitch, vel in raw_notes_by_track[0][1]:
+        for on_tk, dur_tk, pitch, vel, is_gr in raw_notes_by_track[0][1]:
             staff = 1.0 if pitch >= 60 else 2.0
-            flat_rows.append((on_tk, dur_tk, pitch, vel, staff))
+            flat_rows.append((on_tk, dur_tk, pitch, vel, staff, is_gr))
 
     flat_rows.sort(key=lambda r: (r[0], r[2], r[4]))
     n = len(flat_rows)
@@ -171,6 +174,7 @@ def midi_to_score_table(
     pitches = np.array([r[2] for r in flat_rows], dtype=np.float32)
     orig_vels = np.array([r[3] for r in flat_rows], dtype=np.float64)
     staves = np.array([r[4] for r in flat_rows], dtype=np.float32)
+    graces = np.array([r[5] for r in flat_rows], dtype=np.float32)
 
     m_nums, q_per_m, bar_phase, is_downbeat, is_beat = _measure_grid_from_ticks(onset_ticks, ppq, ts_events)
 
@@ -197,6 +201,7 @@ def midi_to_score_table(
     table[:, FIELD["is_beat"]] = is_beat
     table[:, FIELD["dynamic"]] = dyn
     table[:, FIELD["has_dynamic"]] = has_dyn
+    table[:, FIELD["is_grace"]] = graces
     return table, m_nums, q_per_m, orig_vels, float(base_bpm)
 
 
@@ -262,6 +267,7 @@ def humanize_midi_v5(
     genre: str | None = None,
     bpm: float | None = None,
     loudness: float | None = None,
+    compress_input_dynamics: bool = True,
     voicing_strength: float = 1.0,
     breath_strength: float = 1.0,
     repeat_strength: float = 1.0,
@@ -269,7 +275,7 @@ def humanize_midi_v5(
     async_strength: float = 1.0,
     pedal_amount: float = 1.0,
 ) -> dict[str, Any]:
-    """Humanize a quantized piano MIDI directly with all 6 V5.1 pure NumPy forest floors."""
+    """Humanize a quantized piano MIDI directly with all 6 V5.2 pure NumPy forest floors."""
     if forest_bundle is None:
         if forest_dir is None:
             forest_dir = Path(__file__).resolve().parents[3] / "checkpoints" / "v5-forests"
@@ -283,9 +289,26 @@ def humanize_midi_v5(
     use_bpm = float(bpm) if bpm is not None else float(base_bpm)
     base_beat_s = 60.0 / max(15.0, min(280.0, use_bpm))
 
-    # Preserve input macro dynamic contour when informative, otherwise start from loudness / 60
+    # Build clean macro dynamic base from input velocities (optionally compressing spikes)
     if loudness is not None:
         cur_vels = orig_vels - float(np.mean(orig_vels)) + float(loudness)
+    elif float(np.std(orig_vels)) > 2.5 and compress_input_dynamics:
+        # Smooth macro curve over 8 beats so isolated synthetic velocity glitches do not dominate
+        on_q = tbl[:, FIELD["onset"]].astype(np.float64)
+        b_idx = np.floor(on_q - float(on_q[0]) + 1e-3).astype(np.int64)
+        n_b_raw = max(1, int(b_idx.max()) + 1)
+        b_cnt = np.bincount(b_idx, minlength=n_b_raw)
+        b_sum = np.bincount(b_idx, weights=orig_vels, minlength=n_b_raw)
+        present = np.flatnonzero(b_cnt > 0)
+        b_vel = np.interp(np.arange(n_b_raw), present, b_sum[present] / b_cnt[present])
+        b_macro = gaussian_filter1d(b_vel, sigma=2.5, mode="nearest") if n_b_raw >= 3 else b_vel
+        macro = np.interp(on_q - float(on_q[0]), np.arange(n_b_raw, dtype=np.float64) + 0.5, b_macro)
+        macro_med = float(np.median(macro))
+        macro_std = float(np.std(macro))
+        if macro_std > 10.5:
+            macro = macro_med + (macro - macro_med) * (10.5 / macro_std)
+        target_mean = float(np.clip(np.mean(orig_vels), 48.0, 68.0))
+        cur_vels = macro - float(np.mean(macro)) + target_mean
     elif float(np.std(orig_vels)) > 2.5:
         cur_vels = orig_vels.copy()
     else:
@@ -357,31 +380,35 @@ def humanize_midi_v5(
                 applied_reps += 1
         stats["repeats_varied"] = applied_reps
 
-    # 3. Composer calibrated beat rubato, dynamic swells, and melodic gravity
+    # 3. Composer calibrated beat rubato (local + macro phrase arch), dynamic swells, and melodic gravity
     if forest_bundle.breath is not None and breath_strength > 0.0 and n_beats > 0:
         b_pred = np.asarray(forest_bundle.breath.predict(beat_feats), dtype=np.float64)
         b_pred = b_pred - float(np.median(b_pred))
-        b_smooth = gaussian_filter1d(b_pred, sigma=0.45, mode="nearest")
-        b_std = float(np.std(b_smooth))
-        target_rubato = rubato_of_composer(composer, genre) * 0.55
+        b_local = gaussian_filter1d(b_pred, sigma=0.45, mode="nearest")
+        b_arch = gaussian_filter1d(b_pred, sigma=3.2, mode="nearest")
+        b_comb = 0.72 * b_local + 0.28 * b_arch
+        b_std = float(np.std(b_comb))
+        target_rubato = rubato_of_composer(composer, genre) * 0.88
         if b_std > 1e-4:
-            gain = min(4.5, target_rubato / b_std)
-            b_scaled = b_smooth * gain
+            gain = min(6.0, target_rubato / b_std)
+            b_scaled = b_comb * gain
         else:
-            b_scaled = b_smooth
-        beat_log2_mod += np.clip(b_scaled * breath_strength, -0.32, 0.32)
+            b_scaled = b_comb
+        beat_log2_mod += np.clip(b_scaled * breath_strength, -0.44, 0.44)
         stats["breath_applied"] = True
         stats["breath_std_log2"] = round(float(np.std(b_scaled)), 4)
 
     if forest_bundle.breath_loud is not None and breath_strength > 0.0 and n_beats > 0:
         bl_pred = np.asarray(forest_bundle.breath_loud.predict(beat_feats), dtype=np.float64)
         bl_pred = bl_pred - float(np.median(bl_pred))
-        bl_smooth = gaussian_filter1d(bl_pred, sigma=0.8, mode="nearest")
-        bl_std = float(np.std(bl_smooth))
+        bl_local = gaussian_filter1d(bl_pred, sigma=0.8, mode="nearest")
+        bl_arch = gaussian_filter1d(bl_pred, sigma=3.5, mode="nearest")
+        bl_comb = 0.65 * bl_local + 0.35 * bl_arch
+        bl_std = float(np.std(bl_comb))
         if bl_std > 1e-4:
-            bl_scaled = np.clip(bl_smooth * min(2.2, 3.2 / bl_std), -6.5, 6.5) * breath_strength
+            bl_scaled = np.clip(bl_comb * min(3.2, 5.2 / bl_std), -10.5, 10.5) * breath_strength
         else:
-            bl_scaled = np.zeros_like(bl_smooth)
+            bl_scaled = np.zeros_like(bl_comb)
         note_bl = np.interp(note_beat, np.arange(n_beats, dtype=np.float64) + 0.5, bl_scaled)
         cur_vels = np.clip(cur_vels + note_bl, 18.0, 114.0)
         stats["breath_loud_applied"] = True
@@ -509,6 +536,7 @@ def main() -> None:
     ap.add_argument("--loudness", type=float, default=None, help="Target mean MIDI velocity")
     ap.add_argument("--pedal", type=float, default=1.0, help="Sustain pedal amount (1.0 default)")
     ap.add_argument("--async", dest="async_strength", type=float, default=1.0, help="Chord micro asynchrony scale")
+    ap.add_argument("--raw-input-vel", action="store_true", help="Keep raw input MIDI velocity swings uncompressed")
     args = ap.parse_args()
 
     stats = humanize_midi_v5(
@@ -519,6 +547,7 @@ def main() -> None:
         genre=args.genre,
         bpm=args.bpm,
         loudness=args.loudness,
+        compress_input_dynamics=not args.raw_input_vel,
         pedal_amount=args.pedal,
         async_strength=args.async_strength,
     )

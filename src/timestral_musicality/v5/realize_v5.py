@@ -337,19 +337,21 @@ def realize_score_v5(
                 applied_reps += 1
         stats["repeats_varied"] = applied_reps
 
-    # 4. Consensus breath rubato floor (composer calibrated) + loudness swell + melodic gravity
+    # 4. Consensus breath rubato floor (local + macro phrase arch) + loudness swell + melodic gravity
     if forest_bundle.breath is not None and v5_breath_strength > 0.0 and n_beats > 0:
         b_pred = np.asarray(forest_bundle.breath.predict(beat_feats), dtype=np.float64)
         b_pred = b_pred - float(np.median(b_pred))
-        b_smooth = gaussian_filter1d(b_pred, sigma=0.45, mode="nearest")
-        b_std = float(np.std(b_smooth))
-        target_rubato = rubato_of_composer(composer or getattr(score, "composer", None), genre) * 0.55
+        b_local = gaussian_filter1d(b_pred, sigma=0.45, mode="nearest")
+        b_arch = gaussian_filter1d(b_pred, sigma=3.2, mode="nearest")
+        b_comb = 0.72 * b_local + 0.28 * b_arch
+        b_std = float(np.std(b_comb))
+        target_rubato = rubato_of_composer(composer or getattr(score, "composer", None), genre) * 0.88
         if b_std > 1e-4:
-            gain = min(4.5, target_rubato / b_std)
-            b_scaled = b_smooth * gain
+            gain = min(6.0, target_rubato / b_std)
+            b_scaled = b_comb * gain
         else:
-            b_scaled = b_smooth
-        beat_log2_mod += np.clip(b_scaled * v5_breath_strength, -0.32, 0.32)
+            b_scaled = b_comb
+        beat_log2_mod += np.clip(b_scaled * v5_breath_strength, -0.44, 0.44)
         stats["breath_applied"] = True
         stats["breath_std_log2"] = round(float(np.std(b_scaled)), 4)
         stats["target_rubato_log2"] = round(float(target_rubato), 4)
@@ -357,12 +359,14 @@ def realize_score_v5(
     if forest_bundle.breath_loud is not None and v5_breath_strength > 0.0 and n_beats > 0:
         bl_pred = np.asarray(forest_bundle.breath_loud.predict(beat_feats), dtype=np.float64)
         bl_pred = bl_pred - float(np.median(bl_pred))
-        bl_smooth = gaussian_filter1d(bl_pred, sigma=0.8, mode="nearest")
-        bl_std = float(np.std(bl_smooth))
+        bl_local = gaussian_filter1d(bl_pred, sigma=0.8, mode="nearest")
+        bl_arch = gaussian_filter1d(bl_pred, sigma=3.5, mode="nearest")
+        bl_comb = 0.65 * bl_local + 0.35 * bl_arch
+        bl_std = float(np.std(bl_comb))
         if bl_std > 1e-4:
-            bl_scaled = np.clip(bl_smooth * min(2.2, 3.2 / bl_std), -6.5, 6.5) * v5_breath_strength
+            bl_scaled = np.clip(bl_comb * min(3.2, 5.2 / bl_std), -10.5, 10.5) * v5_breath_strength
         else:
-            bl_scaled = np.zeros_like(bl_smooth)
+            bl_scaled = np.zeros_like(bl_comb)
         note_bl = np.interp(note_beat, np.arange(n_beats, dtype=np.float64) + 0.5, bl_scaled)
         cur_vels = np.clip(cur_vels + note_bl, 18.0, 114.0)
         stats["breath_loud_applied"] = True
