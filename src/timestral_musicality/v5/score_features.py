@@ -161,6 +161,29 @@ def chord_spread_cap_ms(composer: str | None, genre: str | None = None) -> float
     return _SPREAD_CAP_BY_GENRE.get((genre or "").lower(), 20.0)
 
 
+def legato_overlap_ratio(composer: str | None, genre: str | None = None) -> float:
+    """Return deterministic finger legato hold multiplier for non staccato notes."""
+    low = (composer or "").lower()
+    if any(k in low for k in ("bach", "scarlatti", "handel")):
+        return 1.00
+    if any(k in low for k in ("mozart", "haydn")):
+        return 1.12
+    if any(k in low for k in ("satie", "debussy", "ravel")):
+        return 1.38
+    if any(k in low for k in ("rachmaninoff", "chopin", "schumann", "liszt", "brahms", "schubert", "scriabin", "beethoven")):
+        return 1.42
+    g = (genre or "").lower()
+    if g == "baroque":
+        return 1.00
+    if g == "classical":
+        return 1.12
+    if g == "impressionist":
+        return 1.38
+    if g == "romantic":
+        return 1.42
+    return 1.22
+
+
 def chord_index(onsets: np.ndarray, tol: float = 1e-3) -> tuple[np.ndarray, np.ndarray]:
     """Group nearly simultaneous note onsets into chord indices."""
     if len(onsets) == 0:

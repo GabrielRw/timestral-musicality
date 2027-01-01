@@ -221,4 +221,31 @@ def test_humanize_midi_v5_preserves_grace_and_compresses_spikes() -> None:
         assert stats["notes"] == 17, f"Expected zero tick grace note to be preserved (17), got {stats['notes']}"
         out_mf = mido.MidiFile(str(out))
         vels = [m.velocity for m in out_mf.tracks[1] if m.type == "note_on" and m.velocity > 0]
-        assert float(np.std(vels)) < 20.0, f"Expected spike compression (<20 std), got {np.std(vels):.2f}"
+        assert float(np.std(vels)) < 18.0, f"Expected clean score driven dynamics (<18 std), got {np.std(vels):.2f}"
+
+        out_keep = Path(td) / "out_keep.mid"
+        stats_keep = humanize_midi_v5(src, out_keep, composer="Rachmaninoff", bpm=72.0, keep_input_vel=True)
+        assert stats_keep["notes"] == 17
+        out_mf_k = mido.MidiFile(str(out_keep))
+        vels_k = [m.velocity for m in out_mf_k.tracks[1] if m.type == "note_on" and m.velocity > 0]
+        assert float(np.std(vels_k)) < 20.0, f"Expected spike compression (<20 std), got {np.std(vels_k):.2f}"
+
+
+def test_v5_strict_determinism() -> None:
+    bundle_dir = ROOT / "checkpoints" / "v5-forests"
+    bundle = V5ForestBundle.load(bundle_dir) if bundle_dir.exists() else V5ForestBundle()
+    sc = ScoreIR.load_json(EX / "satie_gymnopedie_1.json")
+    with tempfile.TemporaryDirectory() as td:
+        p1, _ = realize_score_v5(sc, forest_bundle=bundle, composer="Satie", genre="impressionist")
+        p2, _ = realize_score_v5(sc, forest_bundle=bundle, composer="Satie", genre="impressionist")
+        b1 = write_midi(p1, Path(td) / "r1.mid")
+        b2 = write_midi(p2, Path(td) / "r2.mid")
+        assert b1 == b2, "realize_score_v5 must be byte for byte deterministic!"
+
+        src_mid = ROOT / "demo" / "midi" / "satie_gym1_original_raw.mid"
+        if src_mid.exists():
+            m1 = Path(td) / "m1.mid"
+            m2 = Path(td) / "m2.mid"
+            humanize_midi_v5(src_mid, m1, forest_bundle=bundle, composer="Satie", genre="impressionist", bpm=74.0)
+            humanize_midi_v5(src_mid, m2, forest_bundle=bundle, composer="Satie", genre="impressionist", bpm=74.0)
+            assert m1.read_bytes() == m2.read_bytes(), "humanize_midi_v5 must be byte for byte deterministic!"

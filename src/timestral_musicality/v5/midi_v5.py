@@ -28,6 +28,7 @@ from .score_features import (
     chord_spread_cap_ms,
     find_repeated_phrases,
     foot_features,
+    legato_overlap_ratio,
     over_neighbours,
     repetition_features,
     rubato_of_composer,
@@ -267,6 +268,7 @@ def humanize_midi_v5(
     genre: str | None = None,
     bpm: float | None = None,
     loudness: float | None = None,
+    keep_input_vel: bool = False,
     compress_input_dynamics: bool = True,
     voicing_strength: float = 1.0,
     breath_strength: float = 1.0,
@@ -275,7 +277,7 @@ def humanize_midi_v5(
     async_strength: float = 1.0,
     pedal_amount: float = 1.0,
 ) -> dict[str, Any]:
-    """Humanize a quantized piano MIDI directly with all 6 V5.2 pure NumPy forest floors."""
+    """Deterministically humanize a quantized piano MIDI with all 6 V5.3 pure NumPy forests."""
     if forest_bundle is None:
         if forest_dir is None:
             forest_dir = Path(__file__).resolve().parents[3] / "checkpoints" / "v5-forests"
@@ -289,30 +291,46 @@ def humanize_midi_v5(
     use_bpm = float(bpm) if bpm is not None else float(base_bpm)
     base_beat_s = 60.0 / max(15.0, min(280.0, use_bpm))
 
-    # Build clean macro dynamic base from input velocities (optionally compressing spikes)
-    if loudness is not None:
-        cur_vels = orig_vels - float(np.mean(orig_vels)) + float(loudness)
-    elif float(np.std(orig_vels)) > 2.5 and compress_input_dynamics:
-        # Smooth macro curve over 8 beats so isolated synthetic velocity glitches do not dominate
-        on_q = tbl[:, FIELD["onset"]].astype(np.float64)
-        b_idx = np.floor(on_q - float(on_q[0]) + 1e-3).astype(np.int64)
+    # Build clean deterministic score driven dynamics by default (ignoring noisy raw MIDI spikes)
+    on_q_all = tbl[:, FIELD["onset"]].astype(np.float64)
+    if keep_input_vel and loudness is None and float(np.std(orig_vels)) > 2.5 and compress_input_dynamics:
+        b_idx = np.floor(on_q_all - float(on_q_all[0]) + 1e-3).astype(np.int64)
         n_b_raw = max(1, int(b_idx.max()) + 1)
         b_cnt = np.bincount(b_idx, minlength=n_b_raw)
         b_sum = np.bincount(b_idx, weights=orig_vels, minlength=n_b_raw)
         present = np.flatnonzero(b_cnt > 0)
         b_vel = np.interp(np.arange(n_b_raw), present, b_sum[present] / b_cnt[present])
         b_macro = gaussian_filter1d(b_vel, sigma=2.5, mode="nearest") if n_b_raw >= 3 else b_vel
-        macro = np.interp(on_q - float(on_q[0]), np.arange(n_b_raw, dtype=np.float64) + 0.5, b_macro)
+        macro = np.interp(on_q_all - float(on_q_all[0]), np.arange(n_b_raw, dtype=np.float64) + 0.5, b_macro)
         macro_med = float(np.median(macro))
         macro_std = float(np.std(macro))
         if macro_std > 10.5:
             macro = macro_med + (macro - macro_med) * (10.5 / macro_std)
         target_mean = float(np.clip(np.mean(orig_vels), 48.0, 68.0))
         cur_vels = macro - float(np.mean(macro)) + target_mean
-    elif float(np.std(orig_vels)) > 2.5:
+    elif keep_input_vel and loudness is None and float(np.std(orig_vels)) > 2.5:
         cur_vels = orig_vels.copy()
+    elif keep_input_vel and loudness is not None:
+        cur_vels = orig_vels - float(np.mean(orig_vels)) + float(loudness)
     else:
-        cur_vels = np.full(n, 60.0, dtype=np.float64)
+        # Neutral score driven baseline so synthetic MIDI velocity jumps never pollute phrasing
+        tbl[:, FIELD["dynamic"]] = 0.0
+        tbl[:, FIELD["has_dynamic"]] = 0.0
+        base_loud = float(loudness) if loudness is not None else 58.0
+        # Gentle deterministic register and density contour (smoothed over 8 beats)
+        b_idx = np.floor(on_q_all - float(on_q_all[0]) + 1e-3).astype(np.int64)
+        n_b_raw = max(1, int(b_idx.max()) + 1)
+        b_cnt = np.bincount(b_idx, minlength=n_b_raw).astype(np.float64)
+        p_sum = np.bincount(b_idx, weights=tbl[:, FIELD["pitch"]].astype(np.float64), minlength=n_b_raw)
+        present = np.flatnonzero(b_cnt > 0)
+        b_pitch = np.interp(np.arange(n_b_raw), present, p_sum[present] / b_cnt[present])
+        b_dens = gaussian_filter1d(b_cnt, sigma=4.0, mode="nearest") if n_b_raw >= 3 else b_cnt
+        b_p_sm = gaussian_filter1d(b_pitch, sigma=4.0, mode="nearest") if n_b_raw >= 3 else b_pitch
+        dens_z = (b_dens - float(np.mean(b_dens))) / max(float(np.std(b_dens)), 1e-3)
+        pitch_z = (b_p_sm - float(np.mean(b_p_sm))) / max(float(np.std(b_p_sm)), 1e-3)
+        b_contour = np.clip(2.2 * dens_z + 1.8 * pitch_z, -4.5, 4.5)
+        contour = np.interp(on_q_all - float(on_q_all[0]), np.arange(n_b_raw, dtype=np.float64) + 0.5, b_contour)
+        cur_vels = np.full(n, base_loud, dtype=np.float64) + contour
     cur_vels = np.clip(cur_vels, 22.0, 108.0)
 
     stats: dict[str, Any] = {
@@ -337,9 +355,9 @@ def humanize_midi_v5(
         done = over_neighbours(tbl, cur_vels, reach=1.0)
         both = v_delta + 0.35 * (done - float(np.mean(done)))
         target_std = max(float(np.std(v_delta)) * 1.45, float(np.std(done)), 1e-6)
-        wanted = (both - float(np.mean(both))) * 1.15 * target_std / max(float(np.std(both)), 1e-6)
+        wanted = (both - float(np.mean(both))) * 1.28 * target_std / max(float(np.std(both)), 1e-6)
         c_scale = voicing_contrast_scale(tbl, cur_vels)
-        adj = np.clip((wanted * c_scale - done) * voicing_strength, -26.0, 26.0)
+        adj = np.clip((wanted * c_scale - done) * voicing_strength, -28.0, 28.0)
         cur_vels = np.clip(cur_vels + adj, 18.0, 114.0)
         stats["voicing_applied"] = True
         stats["voicing_delta_std"] = round(float(np.std(adj)), 3)
@@ -380,33 +398,40 @@ def humanize_midi_v5(
                 applied_reps += 1
         stats["repeats_varied"] = applied_reps
 
-    # 3. Composer calibrated beat rubato (local + macro phrase arch), dynamic swells, and melodic gravity
+    # 3. Deterministic locally detrended beat rubato (no rushing opening) and phrase dynamic swells
+    comp_rubato = rubato_of_composer(composer, genre)
     if forest_bundle.breath is not None and breath_strength > 0.0 and n_beats > 0:
         b_pred = np.asarray(forest_bundle.breath.predict(beat_feats), dtype=np.float64)
-        b_pred = b_pred - float(np.median(b_pred))
-        b_local = gaussian_filter1d(b_pred, sigma=0.45, mode="nearest")
-        b_arch = gaussian_filter1d(b_pred, sigma=3.2, mode="nearest")
-        b_comb = 0.72 * b_local + 0.28 * b_arch
+        b_baseline = gaussian_filter1d(b_pred, sigma=14.0, mode="nearest") if n_beats >= 6 else float(np.median(b_pred))
+        b_det = b_pred - 0.65 * b_baseline
+        b_det = b_det - float(np.mean(b_det))
+        b_local = gaussian_filter1d(b_det, sigma=0.45, mode="nearest")
+        b_arch = gaussian_filter1d(b_det, sigma=2.8, mode="nearest")
+        b_comb = 0.68 * b_local + 0.32 * b_arch
         b_std = float(np.std(b_comb))
-        target_rubato = rubato_of_composer(composer, genre) * 0.88
+        target_rubato = comp_rubato * 0.85
         if b_std > 1e-4:
-            gain = min(6.0, target_rubato / b_std)
+            gain = min(12.0, target_rubato / b_std)
             b_scaled = b_comb * gain
         else:
             b_scaled = b_comb
-        beat_log2_mod += np.clip(b_scaled * breath_strength, -0.44, 0.44)
+        # Subtle deterministic opening breath taper so Romantic/Impressionist openings do not rush
+        if comp_rubato >= 0.24 and n_beats >= 2:
+            b_scaled[0] += 0.12
+            b_scaled[1] += 0.06
+        beat_log2_mod += np.clip(b_scaled * breath_strength, -0.42, 0.52)
         stats["breath_applied"] = True
         stats["breath_std_log2"] = round(float(np.std(b_scaled)), 4)
 
     if forest_bundle.breath_loud is not None and breath_strength > 0.0 and n_beats > 0:
         bl_pred = np.asarray(forest_bundle.breath_loud.predict(beat_feats), dtype=np.float64)
-        bl_pred = bl_pred - float(np.median(bl_pred))
+        bl_pred = bl_pred - float(np.mean(bl_pred))
         bl_local = gaussian_filter1d(bl_pred, sigma=0.8, mode="nearest")
-        bl_arch = gaussian_filter1d(bl_pred, sigma=3.5, mode="nearest")
-        bl_comb = 0.65 * bl_local + 0.35 * bl_arch
+        bl_arch = gaussian_filter1d(bl_pred, sigma=3.8, mode="nearest")
+        bl_comb = 0.55 * bl_local + 0.45 * bl_arch
         bl_std = float(np.std(bl_comb))
         if bl_std > 1e-4:
-            bl_scaled = np.clip(bl_comb * min(3.2, 5.2 / bl_std), -10.5, 10.5) * breath_strength
+            bl_scaled = np.clip(bl_comb * min(5.0, 5.8 / bl_std), -12.0, 13.0) * breath_strength
         else:
             bl_scaled = np.zeros_like(bl_comb)
         note_bl = np.interp(note_beat, np.arange(n_beats, dtype=np.float64) + 0.5, bl_scaled)
@@ -434,6 +459,15 @@ def humanize_midi_v5(
 
     on_s = _q_to_s(onsets_q)
     off_s = np.maximum(on_s + 0.035, _q_to_s(ends_q))
+
+    # 4b. Deterministic finger legato overlap for non staccato short/medium notes
+    leg_ratio = legato_overlap_ratio(composer, genre)
+    if leg_ratio > 1.005:
+        durs_raw_s = off_s - on_s
+        leg_mask = (tbl[:, FIELD["staccato"]] < 0.5) & (tbl[:, FIELD["duration"]] <= 1.5)
+        extra_s = np.minimum(0.28, durs_raw_s * (leg_ratio - 1.0))
+        off_s = np.where(leg_mask, off_s + extra_s, off_s)
+    stats["legato_ratio"] = round(float(leg_ratio), 2)
 
     # 5. Learned chord micro asynchrony
     _, tbl_chord_ids = chord_index(onsets_q)
@@ -488,8 +522,8 @@ def humanize_midi_v5(
             continue
         idxs.sort(key=lambda k: on_s[k])
         for a, b in pairwise(idxs):
-            if off_s[a] > on_s[b] - 0.005:
-                off_s[a] = max(on_s[a] + 0.020, on_s[b] - 0.005)
+            if off_s[a] > on_s[b] - 0.008:
+                off_s[a] = max(on_s[a] + 0.020, on_s[b] - 0.008)
 
     # 6. Learned DP sustain pedal with half pedaling
     f_feats, chord_ids = foot_features(tbl, composer=composer)
@@ -536,7 +570,8 @@ def main() -> None:
     ap.add_argument("--loudness", type=float, default=None, help="Target mean MIDI velocity")
     ap.add_argument("--pedal", type=float, default=1.0, help="Sustain pedal amount (1.0 default)")
     ap.add_argument("--async", dest="async_strength", type=float, default=1.0, help="Chord micro asynchrony scale")
-    ap.add_argument("--raw-input-vel", action="store_true", help="Keep raw input MIDI velocity swings uncompressed")
+    ap.add_argument("--keep-input-vel", action="store_true", help="Use input MIDI velocities instead of clean score driven dynamics")
+    ap.add_argument("--raw-input-vel", action="store_true", help="When --keep-input-vel is set, leave synthetic velocity swings uncompressed")
     args = ap.parse_args()
 
     stats = humanize_midi_v5(
@@ -547,6 +582,7 @@ def main() -> None:
         genre=args.genre,
         bpm=args.bpm,
         loudness=args.loudness,
+        keep_input_vel=args.keep_input_vel,
         compress_input_dynamics=not args.raw_input_vel,
         pedal_amount=args.pedal,
         async_strength=args.async_strength,
