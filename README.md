@@ -46,6 +46,26 @@
     * **Repeated phrase variation (`repeats.npz`, `898 KB`) & direct `.mid` CLI:** Detects exact or transposed multi bar repeats and runs standalone on quantized `.mid` files via `timestral-humanize-midi in.mid out.mid --composer Chopin --bpm 60`.
   * **Controlled A/B vs `microbians/humanizer` 1.0 (`22.16 MB` vs `67.93 MB`, 4x to 18x faster on CPU):** Full telemetry in [results/v5_vs_humanizer_ab.json](results/v5_vs_humanizer_ab.json) · [results/v5_hybrid_eval.json](results/v5_hybrid_eval.json) · [demo/audio/bach_bwv846_v5_hybrid.mp3](demo/audio/bach_bwv846_v5_hybrid.mp3) · [demo/audio/satie_gym1_v5_hybrid.mp3](demo/audio/satie_gym1_v5_hybrid.mp3) · [demo/audio/traumerei_yarden_v5_hybrid.mp3](demo/audio/traumerei_yarden_v5_hybrid.mp3)
 
+#### Side by side benchmarks vs `microbians/humanizer` 1.0
+
+1. **Core pieces (Timestral V5.1 Hybrid `22.16 MB` vs `microbians/humanizer` 1.0 `67.93 MB`, identical Salamander synth, [results/v5_vs_humanizer_ab.json](results/v5_vs_humanizer_ab.json)):**
+
+| Piece | Dataset overlap | Melody minus accomp (V5.1 / HZ) | Chord spread med ms (V5.1 / HZ) | IOI CV (V5.1 / HZ) | Half pedal clears (V5.1 / HZ) | Cold CPU s (V5.1 / HZ) |
+| --- | --- | :---: | :---: | :---: | :---: | :---: |
+| Schumann Träumerei | Unseen for both | **22.70** / 21.86 | **18.13** / 26.56 | 0.571 / **0.794** | **8** / 0 | **0.67** / 3.97 |
+| Satie Gymnopédie No. 1 | Unseen for both | **19.09** / 15.17 | **17.46** / 23.96 | 0.299 / **0.600** | **2** / 0 | **0.17** / 3.07 |
+| Bach BWV 846 | Inside ASAP v1.0 for HZ | 0.00 / 0.00 | 0.00 / 0.00 | 0.061 / **0.182** | 0 / 0 (14.9% / 95.8% down) | **1.36** / 4.58 |
+
+2. **3 unseen MIDI pieces (Raw MIDI vs standalone `timestral-humanize-midi` `1.32 MB` vs `microbians/humanizer` 1.0 `67.93 MB` vs Real Concert Pianist, [results/unseen_v51_vs_humanizer.json](results/unseen_v51_vs_humanizer.json)):**
+
+All 3 works are **unseen** by V5.1 and **inside ASAP v1.0** for `humanizer`. On Ravel Pavane, `humanizer` rejected both `midi_score.mid` and raw `xml_score.musicxml` and required a `sheet2midi` reexported MusicXML; V5.1 ran straight on `midi_score.mid`. Third party `humanizer` and ASAP pianist audio clips are omitted from git for license cleanliness and reproducible locally via [scripts/eval_unseen_midi_vs_humanizer.py](scripts/eval_unseen_midi_vs_humanizer.py).
+
+| Piece | Raw MIDI mel minus acc | V5.1 mel minus acc / spread / half pedal / CPU | `humanizer` 1.0 mel minus acc / spread / half pedal / CPU | Real pianist mel minus acc / spread | Our committed clips |
+| --- | :---: | :---: | :---: | :---: | --- |
+| Chopin Berceuse Op. 57 | 4.65 | 11.09 / **18.75 ms** / **168** / **0.157s** | **19.58** / 19.27 ms / 21 / 9.652s | 14.02 / 15.62 ms | [Raw](demo/audio/chopin_berceuse_raw.mp3) · [V5.1](demo/audio/chopin_berceuse_v51.mp3) |
+| Ravel Pavane | -0.69 | 13.77 / **17.19 ms** / **53** / **0.142s** | **17.70** / 25.00 ms / 3 / 8.616s | 9.95 / 21.37 ms | [Raw](demo/audio/ravel_pavane_raw.mp3) · [V5.1](demo/audio/ravel_pavane_v51.mp3) |
+| Rachmaninoff Op. 23 No. 4 | -2.75 | 9.05 / **18.75 ms** / **61** / **0.106s** | **17.13** / 25.00 ms / 4 / 6.830s | 10.73 / 18.70 ms | [Raw](demo/audio/rach_op23_4_raw.mp3) · [V5.1](demo/audio/rach_op23_4_v51.mp3) |
+
 * **True side by side Träumerei video (`demo/video/traumerei_original_vs_timestral_v4.mp4`)** · Mistral styled split screen (`2.73 MB`, `75.4s`, pickup and bars 1 to 8, `119` exact notes) placing an honest full duration `Original Raw MIDI` (flat `vel=64`, fixed `64 BPM`, no pedal) directly beside `Timestral 5M V4 Yarden + VirtuosoNet Pedal` (`vel=32..88` with `43` unique values, singing voicing `+10.53`, breathing `43.9..74.7 BPM`, `126` continuous `CC64` pedal events in clip, `779` events across `57` depths full piece).
 * **True side by side Satie video (`demo/video/satie_original_vs_impressionist.mp4`)** · Split screen comparison (`2.16 MB`, `65.2s`, bars 1 to 12) placing `Original Raw MIDI` (flat `vel=64`, fixed `74 BPM`, no pedal) directly beside `Timestral 5M V4 Impressionist` (`vel=15..70`, watercolor voicing `-0.76`, breathing `68.2..84.3 BPM`, sustaining left hand at `1189 ms` mean hold, `32` syncopated `CC64` pedal events at mean `63.5/127`, `0.00 ms` chord spread).
 * **V4 16th note piece centered touch specialists (`checkpoints/piano-touch-*`)** · Addressed the honest listening critique of V3 (where `CC64` pedal depth carried most of the difference while keystroke velocities moved under `1` unit). Moved to a **16th note grid (`step=0.25`)**, **shared piece centered dual voice velocities**, **unsmoothed finger attacks and releases**, **empirical `touch_prior.json` opening seeds**, and **prior calibrated rubato with musical agogic note delay (`curve_agogic_delay=1.0`)**. Even under **100% identical `CC64` pedal** with **`0.00ms` chord spread** and **`0` inversions**, Bach `p90_ioi` expands **3.8x** (`7.4 ms` Baroque vs `27.9 ms` Romantic, `d_vel=3.12` max `10`), Satie shifts from **`+3.18` bright solo** to **`-0.76` watercolor blend** (`p90_ioi` `29.0` vs `83.4 ms`), and Yarden vs Huang Träumerei jumps **14x** in velocity diff (`2.39`, max `10`) and **29x** in finger legato contrast (`85.9 ms`). Watch [demo/video/mistral_same_pedal_touch_showcase.mp4](demo/video/mistral_same_pedal_touch_showcase.mp4) and explore [results/touch_v4_eval.json](results/touch_v4_eval.json).
