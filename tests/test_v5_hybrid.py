@@ -1,0 +1,131 @@
+"""Unit tests for V5 pure NumPy musicality floors, DP pedal, and hybrid realization."""
+
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from sheet2midi.ingest.musicxml import load_musicxml
+from sheet2midi.midi.smf import parse_midi, verify_midi, write_midi
+from sheet2midi.schema import ScoreIR
+from sklearn.ensemble import (
+    ExtraTreesRegressor,
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
+)
+
+from timestral_musicality.v5 import (
+    V5ForestBundle,
+    bar_phrase_phase,
+    beat_feature_matrix,
+    compute_dp_pedal,
+    extract_score_table,
+    find_repeated_phrases,
+    foot_features,
+    harmony_features,
+    load_forest,
+    realize_score_v5,
+    save_forest,
+    voicing_features,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+EX = ROOT / "examples"
+
+
+def test_forest_exact_parity_all_model_types() -> None:
+    rng = np.random.default_rng(42)
+    x = rng.normal(size=(160, 10)).astype(np.float32)
+    x[5, 2] = np.nan  # exercise missing-value branch
+    y_reg = x[:, 0] * 1.5 - x[:, 3] * 0.7 + rng.normal(scale=0.1, size=len(x))
+    y_cls = (y_reg > 0.0).astype(np.int64)
+    y_multi = np.stack([y_reg, -0.5 * y_reg], axis=1)
+
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+
+        m_hgr = HistGradientBoostingRegressor(max_iter=30, max_depth=4, random_state=0).fit(x, y_reg)
+        p_hgr = save_forest(m_hgr, tmp / "hgr.npz")
+        np.testing.assert_allclose(load_forest(p_hgr).predict(x), m_hgr.predict(x), atol=1e-4)
+
+        m_hgc = HistGradientBoostingClassifier(max_iter=30, max_depth=4, random_state=0).fit(x, y_cls)
+        p_hgc = save_forest(m_hgc, tmp / "hgc.npz")
+        np.testing.assert_allclose(load_forest(p_hgc).predict(x), m_hgc.predict_proba(x)[:, 1], atol=1e-4)
+
+        x_clean = np.nan_to_num(x, nan=0.0)
+        m_et = ExtraTreesRegressor(n_estimators=20, min_samples_leaf=3, random_state=0).fit(x_clean, y_multi)
+        p_et = save_forest(m_et, tmp / "et.npz")
+        np.testing.assert_allclose(load_forest(p_et).predict(x_clean), m_et.predict(x_clean), atol=1e-4)
+
+
+def test_score_features_and_harmony_shapes() -> None:
+    score = ScoreIR.load_json(EX / "bach_prelude_c_bwv846.json")
+    table, ids, m_nums, q_per_m = extract_score_table(score)
+    assert len(table) > 100
+    assert table.shape[1] == 16
+    assert len(ids) == len(table)
+
+    vf = voicing_features(table)
+    assert vf.shape == (len(table), 44)
+    assert np.isfinite(vf).all()
+
+    bf, _ = beat_feature_matrix(table)
+    assert bf.shape[1] == 48
+    assert np.isfinite(bf).all()
+
+    ff, chord_ids = foot_features(table, composer="Bach")
+    assert ff.shape[1] == 59
+    assert len(chord_ids) == len(table)
+
+    # Check Krumhansl harmony & cyclic phase helper shapes
+    chroma = np.eye(12)[:8]
+    assert harmony_features(chroma, chroma).shape == (8, 28)
+    assert bar_phrase_phase(np.linspace(0, 16, 8)).shape == (8, 8)
+    chains = find_repeated_phrases(table, m_nums, q_per_m)
+    assert isinstance(chains, list)
+
+
+def test_dp_pedal_half_pedaling_and_baroque_touch() -> None:
+    # Build a synthetic dense chromatic bass sequence that should trigger half pedaling
+    n = 16
+    table = np.zeros((n, 16), dtype=np.float32)
+    table[:, 0] = np.arange(n) * 0.5
+    table[:, 1] = 0.5
+    table[:, 2] = 48 + np.arange(n)  # chromatic climb in low register
+    table[:, 3] = 2.0
+    table[::4, 5] = 1.0  # downbeats
+    struck = np.arange(n, dtype=np.float64) * 0.5
+
+    moves_rom = compute_dp_pedal(table, struck, wish=np.full(n, 0.85), amount=1.0)
+    assert len(moves_rom) >= 4
+    assert moves_rom[0] == (0.0, 0)
+    assert moves_rom[-1][1] == 0
+    assert any(v == 127 for _, v in moves_rom)
+
+    # Low wish (Baroque dry) should emit short light touches or minimal pedal
+    moves_dry = compute_dp_pedal(table, struck, wish=np.full(n, -0.35), amount=1.0)
+    assert moves_dry[-1][1] == 0
+    assert len(moves_dry) >= 2
+
+
+def test_realize_score_v5_end_to_end_examples() -> None:
+    bundle_dir = ROOT / "checkpoints" / "v5-forests"
+    bundle = V5ForestBundle.load(bundle_dir) if bundle_dir.exists() else V5ForestBundle()
+
+    for sc, def_bpm, composer in (
+        (ScoreIR.load_json(EX / "bach_prelude_c_bwv846.json"), None, "Bach"),
+        (ScoreIR.load_json(EX / "satie_gymnopedie_1.json"), None, "Satie"),
+        (load_musicxml(EX / "schumann_traumerei.musicxml"), 64.0, "Schumann"),
+    ):
+        perf, stats = realize_score_v5(
+            sc,
+            forest_bundle=bundle,
+            composer=composer,
+            default_bpm=def_bpm,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            b = write_midi(perf, Path(td) / "out.mid")
+            issues = verify_midi(parse_midi(b))
+            assert issues == [], f"{composer} MIDI verify failed: {issues}"
+        assert stats["pedal_dp_moves"] >= 2
